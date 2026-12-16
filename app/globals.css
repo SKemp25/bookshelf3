@@ -261,3 +261,18 @@ html[data-look="daytime"] .nl-brand {
 html[data-look="daytime"] .nl-brand svg { display: none; }
 html[data-look="daytime"] .nl-brand > span { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap; }
 }
+
+/* Header and tab labels at least as large as the book descriptions (1rem) */
+.nl-header :is(button, a), .nl-header :is(button, a) :is(.text-xs, .text-sm) { font-size: 1rem; }
+.nl-header :is(button, a) svg { width: 1.25rem; height: 1.25rem; }
+.nl-tab { font-size: 1rem; }
+.nl-tab svg { width: 1.6rem; height: 1.6rem; }
+@media (max-width: 640px) {
+  .nl-tab { font-size: 0.8125rem; }
+}
+/* iPad landscape: a smaller badge and tighter gaps so Logout fits */
+@media (min-width: 768px) and (max-width: 1199px) {
+  html[data-look="daytime"] .nl-brand { font-size: 0.875rem; padding: 0.2rem 0.7rem; }
+  .nl-header > div { gap: 0.25rem; padding-left: 1rem; padding-right: 1rem; }
+  .nl-header :is(button, a) { padding-left: 0.4rem; padding-right: 0.4rem; }
+}
