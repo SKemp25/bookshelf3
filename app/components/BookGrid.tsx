@@ -100,6 +100,8 @@ export default function BookGrid({
   const showCovers = memoryAids.includes("Show book covers")
   const newLook = isFeatureOn("newLook")
   const compactCards = isFeatureOn("compactCards")
+  // Notes stay saved and editable in the book details box; the shelf stays uncluttered
+  const showNotesOnCards = false
 
   // When it was read and the reader's note sit above the publisher's description.
   // Tapping either opens the "When did you finish it?" box to change them.
@@ -645,7 +647,7 @@ export default function BookGrid({
 
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <h3 className="nl-serif text-xl leading-snug md:text-[1.375rem]">{book.title}</h3>
-            <p className="text-base nl-soft">{bookAuthor}</p>
+            <p className="nl-author nl-soft">{bookAuthor}</p>
             {facts.length > 0 && <p className="text-sm nl-soft">{facts.join(" · ")}</p>}
             <div className="flex flex-wrap gap-2 pt-1">
               {isUpcoming && book.publishedDate && (
@@ -674,7 +676,7 @@ export default function BookGrid({
               )}
               {status === "pass" && <span className="nl-pill">Passed</span>}
             </div>
-            {status === "read" && note && (
+            {status === "read" && note && showNotesOnCards && (
               <button
                 type="button"
                 onClick={editDetails}

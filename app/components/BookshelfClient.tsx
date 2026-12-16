@@ -1412,13 +1412,13 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                   setSelectedGenres([])
                   setAdvancedFilters(defaultAdvancedFilters)
                 }}
-                className={newLook ? "nl-serif flex min-h-[2.75rem] items-center gap-2 text-xl md:text-2xl hover:opacity-80 transition-opacity" : "text-lg md:text-xl font-bold text-white hover:opacity-80 transition-opacity"}
+                className={newLook ? "nl-serif nl-brand flex min-h-[2.75rem] items-center gap-2 text-xl md:text-2xl hover:opacity-80 transition-opacity" : "text-lg md:text-xl font-bold text-white hover:opacity-80 transition-opacity"}
                 data-onboarding="welcome"
               >
                 {newLook ? (
                   <>
                     <BookOpen className="h-7 w-7" style={{ color: "var(--nl-accent)" }} aria-hidden="true" />
-                    <span className="sr-only lg:not-sr-only">MyBookshelf</span>
+                    <span className="sr-only lg:not-sr-only">My Bookshelf</span>
                   </>
                 ) : (
                   "MY BOOKCASE"

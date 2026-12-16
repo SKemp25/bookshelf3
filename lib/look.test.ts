@@ -32,9 +32,18 @@ const looks = Object.keys(LOOKS) as Look[]
 const accents = Object.keys(ACCENTS) as Accent[]
 
 describe("new look colours", () => {
-  it("starts on Daytime with teal", () => {
+  it("starts on Daytime with orange", () => {
     assert.equal(DEFAULT_LOOK, "daytime")
-    assert.equal(DEFAULT_ACCENT, "teal")
+    assert.equal(DEFAULT_ACCENT, "orange")
+  })
+
+  it("keeps the header band readable (bold header text, WCAG large-text 3:1)", () => {
+    for (const look of looks) {
+      for (const accent of accents) {
+        const v = lookVariables(look, accent)
+        assert.ok(contrast(v["--nl-band-ink"], v["--nl-band"]) >= 3, `${look}/${accent} header`)
+      }
+    }
   })
 
   it("keeps text readable on every background (WCAG AA, 4.5:1)", () => {
@@ -65,17 +74,17 @@ describe("new look colours", () => {
     assert.equal(normalizeLook(null), "daytime")
     assert.equal(normalizeLook("dusk"), "daytime")
     assert.equal(normalizeLook("evening"), "evening")
-    assert.equal(normalizeAccent(null), "teal")
-    assert.equal(normalizeAccent("pink"), "teal")
+    assert.equal(normalizeAccent(null), "orange")
+    assert.equal(normalizeAccent("pink"), "orange")
     assert.equal(normalizeAccent("gold"), "gold")
   })
 
   it("starts from the old colour theme when no accent was chosen yet", () => {
     assert.equal(normalizeAccent(null, "blue"), "blue")
     assert.equal(normalizeAccent(null, "green"), "green")
-    assert.equal(normalizeAccent(null, "purple"), "teal")
+    assert.equal(normalizeAccent(null, "purple"), "orange")
     // Orange was the old default, so it does not count as a choice
-    assert.equal(normalizeAccent(null, "orange"), "teal")
+    assert.equal(normalizeAccent(null, "orange"), "orange")
     assert.equal(normalizeAccent("gold", "blue"), "gold")
   })
 
@@ -93,7 +102,7 @@ describe("new look colours", () => {
       fn({ getItem: (k: string) => saved[k] ?? null }, { documentElement: root })
       return { ...root.dataset, props }
     }
-    const evening = run({ bookshelf_look: "evening", bookshelf_accent: "gold" })
+    const evening = run({ bookshelf_look: "evening", bookshelf_accent_v2: "gold" })
     assert.equal(evening.look, "evening")
     assert.equal(evening.accent, "gold")
     assert.equal(evening.props["--nl-accent"], ACCENTS.gold.evening)
@@ -101,9 +110,9 @@ describe("new look colours", () => {
 
     const fresh = run({})
     assert.equal(fresh.look, "daytime")
-    assert.equal(fresh.accent, "teal")
+    assert.equal(fresh.accent, "orange")
 
     assert.equal(run({ bookshelf_color_theme: "blue" }).accent, "blue")
-    assert.equal(run({ bookshelf_look: "bogus", bookshelf_accent: "bogus" }).accent, "teal")
+    assert.equal(run({ bookshelf_look: "bogus", bookshelf_accent_v2: "bogus" }).accent, "orange")
   })
 })

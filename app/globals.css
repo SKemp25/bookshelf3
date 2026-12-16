@@ -128,7 +128,8 @@ html[data-look] {
 html[data-look="evening"] { color-scheme: dark; }
 html[data-look] body { background: var(--nl-bg); color: var(--nl-ink); }
 
-.nl-serif, html[data-look] [role="dialog"] h2 { font-family: var(--nl-serif), Georgia, serif; font-weight: 600; letter-spacing: -0.01em; }
+/* Titles use the same plain sans-serif as the rest of the app (Susanna, Dec 2026) */
+.nl-serif, html[data-look] [role="dialog"] h2 { font-family: var(--nl-sans), "Atkinson Hyperlegible", system-ui, sans-serif; font-weight: 700; letter-spacing: 0; }
 
 /* Plain colours used across the older components */
 html[data-look] .bg-white { background-color: var(--nl-card); }
@@ -177,9 +178,10 @@ html[data-look] [role="menu"] { border-radius: 1rem; }
 html[data-look] [role="menuitem"] { min-height: 2.75rem; }
 
 /* Header */
-.nl-header { background: var(--nl-bar); color: var(--nl-ink); border-bottom: 1px solid var(--nl-line-soft); }
-.nl-header .text-white { color: var(--nl-ink); }
-.nl-header .hover\:bg-white\/20:hover { background-color: var(--nl-raised); }
+.nl-header { background: var(--nl-band); color: var(--nl-band-ink); border-bottom: 1px solid var(--nl-line-soft); }
+.nl-header .text-white { color: var(--nl-band-ink); }
+.nl-header .hover\:bg-white\/20:hover { background-color: rgba(255, 255, 255, 0.18); }
+html[data-look="evening"] .nl-header .hover\:bg-white\/20:hover { background-color: var(--nl-raised); }
 .nl-header [aria-label="Have I read this?"] {
   width: 3rem; height: 3rem; padding: 0; justify-content: center;
   border: 2px solid var(--nl-line); border-radius: 0.875rem; background: var(--nl-card); color: var(--nl-accent);
@@ -238,9 +240,24 @@ html[data-look="evening"] .nl-cover { box-shadow: 0 0 28px rgba(224, 176, 100, 0
 }
 .nl-pill-loved { background: var(--nl-loved-bg); color: var(--nl-loved); }
 .nl-note {
-  font-family: var(--nl-serif), Georgia, serif; font-style: italic;
+  font-style: italic;
   background: var(--nl-raised); border-radius: 0.75rem; padding: 0.5rem 0.75rem; color: var(--nl-ink);
 }
 .nl-chip-new { background: #FFF1D1; color: #6B4500; }
 html[data-look="evening"] .nl-chip-new { background: #3A3020; color: #F6E3BF; }
 .nl-header button { min-height: 2.75rem; min-width: 2.75rem; }
+
+/* Penguin touches in Daytime: header band, white tab bar with a coloured rule,
+   a coloured spine on each card, author names in the accent colour */
+html[data-look="daytime"] .nl-tabbar { border-top: 3px solid var(--nl-band); }
+html[data-look="daytime"] .nl-card { border-left: 7px solid var(--nl-band); border-radius: 0.875rem; }
+.nl-author { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.9375rem; }
+html[data-look="daytime"] .nl-author { color: var(--nl-accent); }
+@media (min-width: 768px) {
+html[data-look="daytime"] .nl-brand {
+  border: 2px solid currentColor; border-radius: 9999px; padding: 0.25rem 1rem;
+  text-transform: uppercase; letter-spacing: 0.06em; font-size: 1rem; font-weight: 800;
+}
+html[data-look="daytime"] .nl-brand svg { display: none; }
+html[data-look="daytime"] .nl-brand > span { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap; }
+}
