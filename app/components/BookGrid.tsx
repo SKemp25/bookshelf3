@@ -25,6 +25,7 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
+  ChevronDown,
 } from "lucide-react"
 import type { Book, Platform } from "@/lib/types"
 import { formatReadDate, type ReadDate } from "@/lib/readDates"
@@ -98,6 +99,7 @@ export default function BookGrid({
 }: BookGridProps) {
   const showCovers = memoryAids.includes("Show book covers")
   const newLook = isFeatureOn("newLook")
+  const compactCards = isFeatureOn("compactCards")
 
   // When it was read and the reader's note sit above the publisher's description.
   // Tapping either opens the "When did you finish it?" box to change them.
@@ -866,6 +868,207 @@ export default function BookGrid({
     )
   }
 
+  // Compact card: small cover beside the title, the three choices in one row,
+  // and the description and shop links folded away under "More". Text stays
+  // at a comfortable reading size; only the layout is tighter, so more books
+  // fit on one screen.
+  const renderCompactCard = (book: Book, index: number) => {
+    const bookId = `${book.title}-${book.author}`
+    const status = getReadingStatus(bookId)
+    const isOpen = expandedDescriptions.has(book.id)
+    const isUpcoming = isUpcomingRelease(book.publishedDate || "")
+    const isBookUpdating = isUpdating.has(bookId)
+    const bookAuthor = getAuthorName(book)
+    const isRecommendedAuthor = recommendedAuthors.has(bookAuthor)
+    const rating = bookRatings.get(bookId)
+    const facts = [
+      book.publishedDate ? (isUpcoming ? `Coming ${formatUpcomingDate(book.publishedDate)}` : formatPublishedDate(book.publishedDate)) : null,
+      book.pageCount && book.pageCount > 0 ? `${book.pageCount} pages` : null,
+      book.language && book.language !== "en" ? book.language.toUpperCase() : null,
+    ].filter(Boolean)
+    const stop = (fn: () => void) => (e: React.MouseEvent) => {
+      e.stopPropagation()
+      fn()
+    }
+    const setRating = (value: "loved" | "liked" | "didnt-like") =>
+      onSetBookRating?.(bookId, rating === value ? null : value)
+    const choice = "tap-target h-11 min-w-0 flex-1 rounded-lg border-2 px-1.5 text-sm font-bold flex items-center justify-center gap-1"
+
+    return (
+      <article
+        key={`${book.id}-${index}`}
+        data-book-id={book.id}
+        onClick={() => onBookClick?.(book.id)}
+        style={{ cursor: onBookClick ? "pointer" : "default" }}
+        className={`compact-card flex flex-col gap-3 rounded-xl border-2 border-black bg-white p-3 text-black ${
+          isUpcoming ? "ring-4 ring-yellow-300" : isRecommendedAuthor ? "ring-4 ring-blue-200" : ""
+        }`}
+      >
+        <div className="flex gap-3">
+          {showCovers && (
+            <div className="flex-shrink-0">
+              {book.thumbnail ? (
+                <img
+                  src={book.thumbnail}
+                  alt=""
+                  className="h-24 w-16 rounded-md border-2 border-black bg-gray-100 object-cover"
+                  loading={index < 9 ? "eager" : "lazy"}
+                  onError={(e) => {
+                    const img = e.currentTarget
+                    const fallbacks = (book as any).coverFallbacks
+                    if (fallbacks?.isbn && img.src !== fallbacks.isbn) {
+                      img.src = fallbacks.isbn
+                      return
+                    }
+                    if (fallbacks?.olid && img.src !== fallbacks.olid) {
+                      img.src = fallbacks.olid
+                      return
+                    }
+                    img.style.display = "none"
+                    img.nextElementSibling?.classList.remove("hidden")
+                  }}
+                />
+              ) : null}
+              <div
+                className={`flex h-24 w-16 items-center justify-center rounded-md border-2 border-gray-300 bg-gray-100 ${book.thumbnail ? "hidden" : ""}`}
+                aria-hidden="true"
+              >
+                <BookOpen className="h-7 w-7 text-gray-400" />
+              </div>
+            </div>
+          )}
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <h3 className="line-clamp-2 text-base font-black uppercase leading-tight">{book.title}</h3>
+            <p className="truncate text-sm font-bold uppercase text-red-600">{bookAuthor}</p>
+            {facts.length > 0 && (
+              <p className={`text-sm ${isUpcoming ? "font-bold text-emerald-700" : "text-gray-700"}`}>{facts.join(" · ")}</p>
+            )}
+            {status !== "unread" && (
+              <Badge className={`${getStatusColor(status)} mt-1 border-2 border-black text-xs font-bold uppercase`}>
+                {getStatusText(status)}
+              </Badge>
+            )}
+          </div>
+        </div>
+
+        {status === "read" ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={stop(() => setRating("loved"))}
+              className={`${choice} ${rating === "loved" ? "border-pink-500 bg-pink-50 text-pink-700" : "border-gray-300 text-gray-700"}`}
+              aria-pressed={rating === "loved"}
+            >
+              Loved
+            </button>
+            <button
+              type="button"
+              onClick={stop(() => setRating("liked"))}
+              className={`${choice} ${rating === "liked" ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-300 text-gray-700"}`}
+              aria-pressed={rating === "liked"}
+            >
+              Liked
+            </button>
+            <button
+              type="button"
+              onClick={stop(() => setRating("didnt-like"))}
+              className={`${choice} ${rating === "didnt-like" ? "border-gray-600 bg-gray-100 text-gray-800" : "border-gray-300 text-gray-700"}`}
+              aria-pressed={rating === "didnt-like"}
+              aria-label="Not for me"
+            >
+              No
+            </button>
+            <button
+              type="button"
+              onClick={stop(() => toggleDescription(book.id))}
+              aria-expanded={isOpen}
+              aria-label={isOpen ? "Hide details" : "More about this book"}
+              className="tap-target flex h-11 flex-shrink-0 items-center justify-center gap-0.5 rounded-lg border-2 border-orange-500 px-2 text-sm font-bold text-orange-700 hover:bg-orange-50"
+            >
+              {isOpen ? "Less" : "More"}
+              <ChevronDown className={`h-4 w-4 flex-shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={stop(() => handleMarkAsRead(bookId, book.title, bookAuthor))}
+              disabled={isBookUpdating}
+              className={`${choice} border-black bg-white hover:bg-orange-50`}
+            >
+              Read
+            </button>
+            <button
+              type="button"
+              onClick={stop(() => handleMarkAsWant(bookId, book.title, bookAuthor))}
+              disabled={isBookUpdating}
+              aria-pressed={status === "want"}
+              className={`${choice} ${status === "want" ? "border-blue-600 bg-blue-600 text-white" : "border-black bg-white hover:bg-orange-50"}`}
+            >
+              Want
+            </button>
+            <button
+              type="button"
+              onClick={stop(() => handleToggleDontWant(bookId, book.title, bookAuthor))}
+              disabled={isBookUpdating}
+              aria-pressed={status === "pass"}
+              className={`${choice} ${status === "pass" ? "border-gray-700 bg-gray-700 text-white" : "border-black bg-white hover:bg-orange-50"}`}
+            >
+              Pass
+            </button>
+            <button
+              type="button"
+              onClick={stop(() => toggleDescription(book.id))}
+              aria-expanded={isOpen}
+              aria-label={isOpen ? "Hide details" : "More about this book"}
+              className="tap-target flex h-11 flex-shrink-0 items-center justify-center gap-0.5 rounded-lg border-2 border-orange-500 px-2 text-sm font-bold text-orange-700 hover:bg-orange-50"
+            >
+              {isOpen ? "Less" : "More"}
+              <ChevronDown className={`h-4 w-4 flex-shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+            </button>
+          </div>
+        )}
+
+        {renderNote(bookId, book)}
+
+        {isOpen && (
+          <div className="space-y-3 border-t-2 border-gray-100 pt-3" onClick={(e) => e.stopPropagation()}>
+            {book.description ? (
+              <p className="text-sm leading-relaxed text-gray-800">{book.description}</p>
+            ) : (
+              <p className="text-sm italic text-gray-500">No description available.</p>
+            )}
+            {platforms.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {platforms.slice(0, 4).map((platform, i) => (
+                  <button
+                    type="button"
+                    key={`${platform.name}-${platform.category || "default"}-${i}`}
+                    onClick={() => openPlatformLink(book, platform)}
+                    className="tap-target flex h-10 items-center gap-1 rounded-lg border-2 border-black bg-white px-3 text-sm font-bold hover:bg-orange-50"
+                  >
+                    {platform.name === "Audible" ? <Headphones className="h-4 w-4" /> : platform.name === "Books" ? <ShoppingCart className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
+                    {platform.name === "Books" ? "Print" : platform.name === "OverDrive/Libby" ? "Library" : platform.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {status === "read" && onUnmarkAsRead && (
+              <button
+                type="button"
+                onClick={() => handleUnmarkAsRead(bookId, book.title, bookAuthor)}
+                className="flex min-h-[2.75rem] items-center gap-1 text-sm text-gray-600 underline"
+              >
+                <RotateCcw className="h-4 w-4" /> Not read after all
+              </button>
+            )}
+          </div>
+        )}
+      </article>
+    )
+  }
+
   // For list view, render as a table
   if (viewMode === "list") {
     return (
@@ -968,9 +1171,10 @@ export default function BookGrid({
 
   return (
     <>
-      <div className={newLook ? "grid gap-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
+      <div className={newLook ? "grid gap-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3" : compactCards ? "grid items-start gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
         {sortedBooks.map((book, index) => {
           if (newLook) return renderNewLookCard(book, index)
+          if (compactCards) return renderCompactCard(book, index)
           const bookId = `${book.title}-${book.author}`
           const status = getReadingStatus(bookId)
           const isExpanded = expandedDescriptions.has(book.id)
