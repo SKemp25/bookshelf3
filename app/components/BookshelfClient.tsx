@@ -1453,11 +1453,21 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
           <div className="flex items-center gap-2">
               <button
                 onClick={() => {
+                  // Home: back to the whole shelf from any view, with nothing filtered
                   setSearchQuery("")
                   setSelectedAuthors([])
                   setSelectedGenres([])
                   setAdvancedFilters(defaultAdvancedFilters)
+                  setFooterView(null)
+                  setShowHeartedBooks(false)
+                  setShowSettingsDialog(false)
+                  setShowAuthorsDialog(false)
+                  setShowFiltersDialog(false)
+                  setShowExportDialog(false)
+                  setMobileMenuOpen(false)
+                  window.scrollTo({ top: 0, behavior: "smooth" })
                 }}
+                aria-label="My Bookshelf: go to the home shelf"
                 className={newLook ? "nl-serif nl-brand flex min-h-[2.75rem] items-center gap-2 text-xl md:text-2xl hover:opacity-80 transition-opacity" : "text-lg md:text-xl font-bold text-white hover:opacity-80 transition-opacity"}
                 data-onboarding="welcome"
               >
