@@ -238,6 +238,10 @@ html[data-look="evening"] .nl-cover { box-shadow: 0 0 28px rgba(224, 176, 100, 0
   display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.65rem; border-radius: 999px;
   font-size: 0.875rem; font-weight: 700; background: var(--nl-accent-soft); color: var(--nl-accent);
 }
+.nl-pill-tap {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0; border: 0; background: none; cursor: pointer;
+}
+.nl-pill-tap:hover .nl-pill, .nl-pill-tap:focus-visible .nl-pill { box-shadow: 0 0 0 2px currentColor; }
 .nl-pill-loved { background: var(--nl-loved-bg); color: var(--nl-loved); }
 .nl-note {
   font-style: italic;
