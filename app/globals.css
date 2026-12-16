@@ -249,8 +249,8 @@ html[data-look="evening"] .nl-chip-new { background: #3A3020; color: #F6E3BF; }
 
 /* Penguin touches in Daytime: header band, white tab bar with a coloured rule,
    a coloured spine on each card, author names in the accent colour */
-html[data-look="daytime"] .nl-tabbar { border-top: 3px solid var(--nl-band); }
-html[data-look="daytime"] .nl-card { border-left: 7px solid var(--nl-band); border-radius: 0.875rem; }
+html[data-look="daytime"] .nl-tabbar { border-top: 2px solid var(--nl-band); }
+html[data-look="daytime"] .nl-card { border-left: 4px solid var(--nl-band); border-radius: 0.75rem; }
 .nl-author { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.9375rem; }
 html[data-look="daytime"] .nl-author { color: var(--nl-accent); }
 @media (min-width: 768px) {

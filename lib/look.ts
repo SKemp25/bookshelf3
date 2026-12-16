@@ -51,7 +51,7 @@ export const LOOKS = {
 export const ACCENTS = {
   teal: { label: "Teal", band: "#1E6E69", daytime: "#1E5B58", daytimeSoft: "#E6F0ED", evening: "#86C9BD", eveningSoft: "#1E3431" },
   gold: { label: "Gold", band: "#8A6514", daytime: "#7A5A12", daytimeSoft: "#F6EEDC", evening: "#E0B064", eveningSoft: "#3A3020" },
-  orange: { label: "Orange", band: "#E2681F", daytime: "#B84A0C", daytimeSoft: "#FCF0E8", evening: "#F2A365", eveningSoft: "#3D2A1E" },
+  orange: { label: "Orange", band: "#E5702A", daytime: "#B84A0C", daytimeSoft: "#FCF0E8", evening: "#F2A365", eveningSoft: "#3D2A1E" },
   blue: { label: "Blue", band: "#2B4C8C", daytime: "#2B4C8C", daytimeSoft: "#E5EBF6", evening: "#9DB6F0", eveningSoft: "#222D45" },
   green: { label: "Green", band: "#1F5A3A", daytime: "#1F5A3A", daytimeSoft: "#E3EFE7", evening: "#93C1AA", eveningSoft: "#1F3328" },
 } as const

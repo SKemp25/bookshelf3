@@ -606,7 +606,7 @@ export default function BookGrid({
       <article
         key={`${book.id}-${index}`}
         data-book-id={book.id}
-        className="nl-card flex flex-col gap-4 p-4 md:p-5"
+        className="nl-card flex flex-col gap-3 p-4"
         onClick={() => onBookClick?.(book.id)}
         style={{ cursor: onBookClick ? "pointer" : "default" }}
       >
@@ -617,7 +617,7 @@ export default function BookGrid({
                 <img
                   src={book.thumbnail}
                   alt=""
-                  className="nl-cover h-36 w-24 md:h-[10.5rem] md:w-28"
+                  className="nl-cover h-32 w-[5.5rem] md:h-36 md:w-24"
                   loading={index < 6 ? "eager" : "lazy"}
                   fetchPriority={index < 6 ? "high" : undefined}
                   onError={(e) => {
@@ -1173,7 +1173,7 @@ export default function BookGrid({
 
   return (
     <>
-      <div className={newLook ? "grid gap-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3" : compactCards ? "grid items-start gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
+      <div className={newLook ? "grid gap-4 grid-cols-1 md:grid-cols-2 min-[1200px]:grid-cols-3 2xl:grid-cols-4" : compactCards ? "grid items-start gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
         {sortedBooks.map((book, index) => {
           if (newLook) return renderNewLookCard(book, index)
           if (compactCards) return renderCompactCard(book, index)
