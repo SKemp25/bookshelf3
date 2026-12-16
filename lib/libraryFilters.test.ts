@@ -282,12 +282,14 @@ describe("odd results seen on the shelf (Dec 2026)", () => {
   it("uses Open Library's free-text subjects too", () => {
     const ol = (title: string, subjects: string[]) => b(title, "Louise Kennedy", { id: `OL/works/${title}`, categories: subjects })
     const books = [
-      ol("Trespasses", ["Fiction", "Northern Ireland, fiction"]),
+      ol("Trespasses", ["English literature"]),
       ol("Stations", ["Fiction"]),
       ol("The End of the World Is a Cul de Sac", ["Short stories", "Ireland"]),
       ol("Bailey Boat Cat", ["Cats", "Sailing"]),
       ol("Effective groupwork", ["Group work in education"]),
+      ol("Sex With All the Wrong Men", []),
     ]
+    books[books.length - 1].description = ""
     assert.deepEqual(dropNamesakeOutliers(books).map((x) => x.title), ["Trespasses", "Stations", "The End of the World Is a Cul de Sac"])
   })
 
@@ -303,6 +305,9 @@ describe("odd results seen on the shelf (Dec 2026)", () => {
     assert.equal(isAllowedLibraryBook(b("Regeneration", "Pat Barker", { publisher: "Charnwood", publishedDate: "1914-07-01" })), false)
     assert.equal(isAllowedLibraryBook(b("Circe", "Madeline Miller", { subtitle: "Dyslexia Friendly Edition" })), false)
     assert.equal(isAllowedLibraryBook(b("The Voyage Home", "Pat Barker", { subtitle: "Signed Edition" })), false)
+    assert.equal(isAllowedLibraryBook(b("Border Crossing Showcard", "Pat Barker")), false)
+    assert.equal(isAllowedLibraryBook(b("CENTURY's DAUGHTER (DUMPBIN 2", "Pat Barker")), false)
+    assert.equal(isAllowedLibraryBook(b("No Title Exists", "Kate Atkinson")), false)
     assert.equal(isAllowedLibraryBook(b("The Voyage Home", "Pat Barker")), true)
   })
 

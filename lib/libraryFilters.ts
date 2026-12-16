@@ -259,6 +259,7 @@ export function isCollectedEdition(book: LibraryBookLike): boolean {
   if (/\b(trilogy|quartet|quintet)\b/i.test(title)) return true
   // Bookseller stock listings such as "Pat Barker Mixed B S/Wx21 3 Free"
   if (/\bmixed\b/i.test(title) && /\bx\d+\b|s\/w/i.test(title)) return true
+  if (/\b(showcard|dump\s?bin|counter\s?pack|c\/pk|bc only|b special|reading group guides?)\b/i.test(identity)) return true
   const author = primaryAuthor(book)
   if (author.includes(" ") && title.toLowerCase().includes(author.toLowerCase())) return true
   // Multi-book collections and bundles (title only: single books often mention a bundle in the description)
@@ -436,7 +437,7 @@ export function isArchivalRecord(book: LibraryBookLike): boolean {
 // "New John Rebus Thriller")
 export function isPlaceholderTitle(book: LibraryBookLike): boolean {
   const title = asText(book.title).trim()
-  if (!title || /^(untitled|unknown title|tba|tbc)\b/i.test(title)) return true
+  if (!title || /^(untitled|unknown title|no title|tba|tbc)\b/i.test(title)) return true
   return /^(new|untitled)\b[\w\s'\u2019.-]*\b(novel|thriller|mystery|book)(\s+\d+)?$/i.test(title)
 }
 
@@ -509,7 +510,7 @@ export function cleanDisplayTitle(title: string): string {
   return result.trim() || title
 }
 
-const FICTION_CATEGORY = /\b(fiction|drama|poetry|literary collections|short stories|novels?)\b/i
+const FICTION_CATEGORY = /\b(fiction|drama|poetry|literary collections|literature|short stories|novels?)\b/i
 
 // Top-level subjects a novelist's namesake writes in ("The Idiot's Guide to Magic",
 // "Bailey Boat Cat", "Poodles as Pets"). Library subject headings such as
@@ -585,7 +586,11 @@ export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[]): T[]
     const described = group.filter((b) => asText(b.description).trim().length > 0)
     if (described.length >= 4) {
       for (const book of group) {
-        const bare = !asText(book.description).trim() && !asText(book.publisher).trim() && !(book.categories || []).length
+        // Open Library's publisher field is often junk ("Not Avail"), so it doesn't count there
+        const bare =
+          !asText(book.description).trim() &&
+          !(book.categories || []).length &&
+          (!asText(book.publisher).trim() || asText(book.id).startsWith("OL"))
         if (bare) dropped.add(book)
       }
     }
