@@ -20,6 +20,9 @@ import { defaultAdvancedFilters } from "@/lib/types"
 import BookRecommendations from "./BookRecommendations"
 import TooltipManager from "./TooltipManager"
 import OnboardingTour from "./OnboardingTour"
+import WelcomeBook, { type WelcomeBookClose } from "./WelcomeBook"
+import PenguinMark from "./PenguinMark"
+import { welcomeSeenKey } from "@/lib/welcomeBook"
 import { logError } from "./ErrorLogger"
 import { ChevronDown, ChevronUp, Users, BookOpen, Settings, HelpCircle, Search, Grid3x3, List, ArrowUpDown, Filter, User, Download, LogOut, LogIn, X, Menu, Heart, BookmarkPlus, BookCheck, BookX, FileText, BarChart3 } from "lucide-react"
 import Link from "next/link"
@@ -373,6 +376,8 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   const [isFiltersOpen, setIsFiltersOpen] = useState(false) // Added filters section state
   const [isTooltipTourActive, setIsTooltipTourActive] = useState(false) // Added contextual tooltip tour state
   const [isOnboardingTourActive, setIsOnboardingTourActive] = useState(false) // Onboarding tour for new users
+  const welcomeBookOn = isFeatureOn("welcomeBook")
+  const [showWelcomeBook, setShowWelcomeBook] = useState(false) // Page-turning welcome guide
   const [recommendedAuthors, setRecommendedAuthors] = useState<Set<string>>(new Set())
   
   // Initialize platforms state - will be loaded from localStorage in useEffect
@@ -823,8 +828,15 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     }
   }, [authors.length, books.length, isDataLoaded, isLoggedIn])
 
-  // Show contextual tooltip tour on first login
+  // Show the welcome book (or, with it switched off, the tooltip tour) on first login
   useEffect(() => {
+    if (welcomeBookOn) {
+      if (isLoggedIn && currentUser && isDataLoaded && !localStorage.getItem(welcomeSeenKey(currentUser))) {
+        const t = setTimeout(() => setShowWelcomeBook(true), 800)
+        return () => clearTimeout(t)
+      }
+      return
+    }
     if (isLoggedIn && currentUser && isDataLoaded) {
       const hasSeenTour = localStorage.getItem(`bookshelf_tour_seen_${currentUser}`)
       if (!hasSeenTour) {
@@ -834,7 +846,21 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
         }, 1000)
       }
     }
-  }, [isLoggedIn, currentUser, isDataLoaded])
+  }, [isLoggedIn, currentUser, isDataLoaded, welcomeBookOn])
+
+  const handleWelcomeBookClose = useCallback(
+    (how: WelcomeBookClose) => {
+      setShowWelcomeBook(false)
+      if (currentUser) localStorage.setItem(welcomeSeenKey(currentUser), "true")
+      if (how === "add-author") setShowAuthorsDialog(true)
+    },
+    [currentUser],
+  )
+
+  const openWelcomeBook = () => {
+    setShowSettingsDialog(false)
+    setShowWelcomeBook(true)
+  }
 
   const getAgeRangeKeywords = (ageRange: string) => {
     const keywords: Record<string, string[]> = {
@@ -2895,6 +2921,9 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                   {/* Help & Support Section */}
                   <div className="space-y-3">
                           <h4 className="text-red-600 font-bold text-xs uppercase tracking-wide">Help & Support</h4>
+                    {welcomeBookOn ? (
+                      <ShowMeAroundButton onClick={openWelcomeBook} />
+                    ) : (
                     <div className="p-3 bg-blue-50 rounded border border-blue-200">
                       <button
                         onClick={() => setIsTooltipTourActive(true)}
@@ -2907,6 +2936,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                         Take a guided tour to learn how to use all features
                       </p>
                   </div>
+                    )}
                         </div>
                       </div>
                     )}
@@ -2976,6 +3006,9 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
           </DialogHeader>
           <div className="p-4">
             <div className="space-y-6">
+              {/* Reopen the welcome guide; kept at the top so it is easy to find */}
+              {welcomeBookOn && <ShowMeAroundButton onClick={openWelcomeBook} />}
+
               {/* Account Information - Collapsible */}
               <div className="space-y-2">
                 <button
@@ -3450,6 +3483,9 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                     {/* Help & Support Section */}
                     <div className="space-y-3">
                       <h4 className="text-red-600 font-bold text-xs uppercase tracking-wide">Help & Support</h4>
+                      {welcomeBookOn ? (
+                        <ShowMeAroundButton onClick={openWelcomeBook} />
+                      ) : (
                       <div className="p-3 bg-blue-50 rounded border border-blue-200 space-y-2">
                         <button
                           onClick={() => {
@@ -3469,6 +3505,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                           Take a guided tour to learn how to use all features
                         </p>
                       </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -3539,6 +3576,9 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
         </div>
       )}
 
+      {/* Page-turning welcome guide (first login, and Settings > Show me around) */}
+      {welcomeBookOn && <WelcomeBook open={showWelcomeBook} onClose={handleWelcomeBookClose} />}
+
       {/* Guided onboarding tour (started from Settings > Start Onboarding Tour) */}
       <OnboardingTour isActive={isOnboardingTourActive} onComplete={handleOnboardingTourComplete} />
 
@@ -3556,5 +3596,19 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
 
 
     </div>
+  )
+}
+
+/** Settings button that reopens the welcome guide; the penguin means help. */
+function ShowMeAroundButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-[3.25rem] w-full items-center justify-center gap-3 rounded-xl border-2 border-gray-300 bg-white px-4 text-base font-bold text-gray-900 hover:bg-gray-50"
+    >
+      <PenguinMark size={26} />
+      Show me around
+    </button>
   )
 }
