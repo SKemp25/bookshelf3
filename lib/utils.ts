@@ -1,4 +1,4 @@
-import { isAllowedLibraryBook } from "@/lib/libraryFilters"
+import { cleanDisplayTitle, dropNamesakeOutliers, isAllowedLibraryBook } from "@/lib/libraryFilters"
 
 export {
   isAllowedLibraryBook,
@@ -31,6 +31,7 @@ export function cn(...inputs: (string | undefined | null | boolean | Record<stri
 // (so "Song of Achilles" and "The Song of Achilles" are one book)
 export function normalizeTitleForGrouping(title: string): string {
   return title
+    .replace(/\s*[([](kindle( edition)?|ebook|e-book|audiobook|paperback|hardcover|hardback|large print)[)\]]\s*$/i, "")
     .toLowerCase()
     // Remove series information (e.g., ": CORMORAN STRIKE BOOK 7", "BOOK 1", etc.)
     .replace(/:\s*(book|novel|volume|vol\.?)\s*\d+/gi, "")
@@ -86,8 +87,17 @@ export function remapMergedBookIds<T>(entries: Map<string, T>, books: any[]): Ma
 export function deduplicateBooks(books: any[], userCountry: string = "US") {
   const bookGroups = new Map<string, any[]>()
 
+  // Tidy shop-listing titles ("Big Sky (kindle)") and drop namesakes found by
+  // looking at each author's books together (self-help, pets, decades-old records)
+  const tidied = dropNamesakeOutliers(
+    books.map((book) => {
+      const title = cleanDisplayTitle(book?.title || "")
+      return book && title !== book.title ? { ...book, title } : book
+    }),
+  )
+
   // First, filter out unwanted editions and group books by normalized title+author
-  books.forEach((book) => {
+  tidied.forEach((book) => {
     // English originals only: drop other languages, reissues, and summarized versions
     if (!isAllowedLibraryBook(book)) {
       return

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { filterLibraryBooks, isEnglishLanguage, normalizeLanguageCode } from "@/lib/libraryFilters"
+import { cleanDisplayTitle, dropNamesakeOutliers, filterLibraryBooks, isEnglishLanguage, normalizeLanguageCode } from "@/lib/libraryFilters"
 
 // Backup lookups fetch details book by book, which can take longer than the default limit
 export const maxDuration = 60
@@ -60,7 +60,7 @@ function mapGoogleItems(items: any[] | undefined): NormalizedBook[] {
 
     return {
       id: String(item?.id || `GB-${(volumeInfo?.title || "unknown").replace(/\s+/g, "")}-${author.replace(/\s+/g, "")}`),
-      title: String(volumeInfo?.title || "Unknown Title"),
+      title: cleanDisplayTitle(String(volumeInfo?.title || "Unknown Title")),
       subtitle: String(volumeInfo?.subtitle || ""),
       author,
       authors: authors.length > 0 ? authors : [author],
@@ -428,7 +428,7 @@ export async function GET(request: NextRequest) {
   try {
     if (author && !title && !q) {
       // Relevance and newest-first are both asked for, so new releases are not buried
-      const byAuthor = filterLibraryBooks(await searchGoogleByAuthor(author, 40) || [])
+      const byAuthor = dropNamesakeOutliers(filterLibraryBooks(await searchGoogleByAuthor(author, 40) || []))
       // Share descriptions before trimming, so a kept edition can use one that is cut
       shareDetailsAcrossCopies(byAuthor)
       const books = newestFirst(byAuthor).slice(0, maxResults)
@@ -490,6 +490,7 @@ export async function GET(request: NextRequest) {
       if (!kept || firstYear(book) < firstYear(kept)) earliest.set(key, book)
     }
     olBooks = filterLibraryBooks(Array.from(earliest.values()))
+    if (author && !title) olBooks = dropNamesakeOutliers(olBooks)
     // An author's books go newest first so recent ones are not cut off the list;
     // a title search keeps Open Library's best matches at the top
     const books = (author && !title ? newestFirst(olBooks) : olBooks).slice(0, maxResults)

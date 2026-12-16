@@ -95,7 +95,14 @@ const SPECIAL_EDITION_INDICATORS = [
   "adapted version",
   "retold edition",
   "retold by",
+  "dyslexia friendly",
+  "dyslexia-friendly",
+  "signed edition",
+  "signed copy",
 ]
+
+// Large-print reprint houses: their editions often carry odd dates (Regeneration "1914")
+const LARGE_PRINT_PUBLISHERS = ["charnwood", "ulverscroft", "thorndike", "isis large print", "isis publishing", "wheeler publishing", "magna large print", "center point", "soundings"]
 
 const TITLE_RERELEASE_KEYWORDS = [
   "tie-in",
@@ -247,6 +254,12 @@ export function isCollectedEdition(book: LibraryBookLike): boolean {
   if (/\bomnibus\b/i.test(identity)) return true
   if (/\b(box|boxed)\s+set\b/i.test(identity)) return true
   if (/\bcomplete\s+(trilogy|series|collection|quartet)\b/i.test(identity)) return true
+  // "The Regeneration Trilogy", "Pat Barker Trilogy": several novels in one volume
+  if (/\b(trilogy|quartet|quintet)\b/i.test(title)) return true
+  // Bookseller stock listings such as "Pat Barker Mixed B S/Wx21 3 Free"
+  if (/\bmixed\b/i.test(title) && /\bx\d+\b|s\/w/i.test(title)) return true
+  const author = primaryAuthor(book)
+  if (author.includes(" ") && title.toLowerCase().includes(author.toLowerCase())) return true
   // Multi-book collections and bundles (title only: single books often mention a bundle in the description)
   if (/\b(collection set|books collection|book set|multi-book|bundle)\b/i.test(identity)) return true
   if (/\d+\s*books?\s*collection|\d+-book\s*collection/i.test(identity)) return true
@@ -283,6 +296,11 @@ export function isSpecialEdition(book: LibraryBookLike): boolean {
   }
 
   if (SPECIAL_EDITION_INDICATORS.some((indicator) => combined.includes(indicator))) {
+    return true
+  }
+
+  const publisher = asText(book.publisher).toLowerCase()
+  if (LARGE_PRINT_PUBLISHERS.some((name) => publisher.includes(name))) {
     return true
   }
 
@@ -478,6 +496,100 @@ export function isAllowedLibraryBook(book: LibraryBookLike): boolean {
   if (isPromotionalCopy(book)) return false
   if (isPartialPublication(book)) return false
   return true
+}
+
+// Shop listings tack the format onto the title: "Big Sky (kindle)"
+const FORMAT_SUFFIX =
+  /\s*[([](kindle( edition)?|ebook|e-book|audiobook|audio ?cd|unabridged|paperback|hardcover|hardback|mass market( paperback)?|large print)[)\]]\s*$/i
+
+export function cleanDisplayTitle(title: string): string {
+  let result = title
+  while (FORMAT_SUFFIX.test(result)) result = result.replace(FORMAT_SUFFIX, "")
+  return result.trim() || title
+}
+
+const FICTION_CATEGORY = /\b(fiction|drama|poetry|literary collections|short stories|novels?)\b/i
+
+// Top-level subjects a novelist's namesake writes in ("The Idiot's Guide to Magic",
+// "Bailey Boat Cat", "Poodles as Pets"). Library subject headings such as
+// "Detective and mystery stories" or "Divorced men" are left alone: real novels carry them.
+const NONFICTION_CATEGORIES = [
+  "antiques", "architecture", "art", "bibles", "biography", "body, mind", "business", "computers",
+  "cooking", "crafts", "design", "education", "family & relationships", "foreign language",
+  "games", "gardening", "health", "history", "house & home", "humor", "juvenile nonfiction",
+  "language arts", "law", "mathematics", "medical", "music", "nature", "performing arts", "pets",
+  "philosophy", "photography", "political science", "psychology", "reference", "religion",
+  "science", "self-help", "social science", "sports", "study aids", "technology", "transportation",
+  "travel", "true crime", "poodles", "dogs", "cats",
+]
+
+function isNonfictionOnly(book: LibraryBookLike): boolean {
+  const categories = Array.isArray(book.categories) ? book.categories : []
+  if (categories.length === 0) return false
+  if (categories.some((c) => FICTION_CATEGORY.test(c))) return false
+  return categories.every((c) => NONFICTION_CATEGORIES.some((name) => c.toLowerCase().startsWith(name)))
+}
+
+function bookYear(book: LibraryBookLike): number {
+  const year = parseInt(asText(book.publishedDate), 10)
+  return Number.isNaN(year) ? Number.NaN : year
+}
+
+/**
+ * Looks at all of one author's books together to spot namesakes and stray
+ * records that a single book can't reveal:
+ * - a novelist's list with self-help, pets or how-to books (another person, same name)
+ * - books decades older than the rest of the author's work ("Poodles as Pets", 1955)
+ * - bare records with no description, publisher or subject ("The Voice that Would
+ *   Not be Silenced"), when the author has plenty of proper books
+ * Authors with only a few books are left alone, as there is too little to compare.
+ */
+export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[]): T[] {
+  const groups = new Map<string, T[]>()
+  for (const book of books) {
+    const key = primaryAuthor(book).toLowerCase().replace(/[^a-z\s]/g, "").replace(/\s+/g, " ").trim()
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(book)
+  }
+  const dropped = new Set<T>()
+  for (const group of groups.values()) {
+    if (group.length < 4) continue
+
+    const categorized = group.filter((b) => Array.isArray(b.categories) && b.categories.length > 0)
+    const fiction = categorized.filter((b) => b.categories!.some((c) => FICTION_CATEGORY.test(c)))
+    const mostlyFiction = categorized.length >= 3 && fiction.length / categorized.length >= 0.5
+    if (mostlyFiction) {
+      // A novelist's own memoir or essays name their novels or call them an author
+      const fictionTitles = fiction
+        .map((b) => asText(b.title).toLowerCase().trim())
+        .filter((t) => t.length >= 5)
+      const ownNonfiction = (book: T) => {
+        const text = `${asText(book.subtitle)} ${asText(book.description)}`.toLowerCase()
+        return (
+          /\b(novelist|bestselling author|best-selling author|prize-winning|award-winning|booker|author of)\b/.test(text) ||
+          fictionTitles.some((t) => text.includes(t))
+        )
+      }
+      for (const book of group) if (isNonfictionOnly(book) && !ownNonfiction(book)) dropped.add(book)
+    }
+
+    const described = group.filter((b) => asText(b.description).trim().length > 0)
+    if (described.length >= 4) {
+      for (const book of group) {
+        const bare = !asText(book.description).trim() && !asText(book.publisher).trim() && !(book.categories || []).length
+        if (bare) dropped.add(book)
+      }
+    }
+
+    // Strip off the oldest books while they sit 30+ years before everything else
+    const dated = group.filter((b) => !dropped.has(b) && !Number.isNaN(bookYear(b))).sort((a, b) => bookYear(a) - bookYear(b))
+    for (let i = 0; i < dated.length - 3; i++) {
+      if (bookYear(dated[i + 1]) - bookYear(dated[i]) >= 30) {
+        for (let j = 0; j <= i; j++) dropped.add(dated[j])
+      }
+    }
+  }
+  return dropped.size === 0 ? books : books.filter((book) => !dropped.has(book))
 }
 
 export function filterLibraryBooks<T extends LibraryBookLike>(books: T[]): T[] {
