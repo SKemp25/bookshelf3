@@ -554,10 +554,11 @@ function bookYear(book: LibraryBookLike): number {
  *   Not be Silenced"), when the author has plenty of proper books
  * Authors with only a few books are left alone, as there is too little to compare.
  */
-export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[]): T[] {
+export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[], shelfAuthor?: string): T[] {
   const groups = new Map<string, T[]>()
   for (const book of books) {
-    const key = primaryAuthor(book).toLowerCase().replace(/[^a-z\s]/g, "").replace(/\s+/g, " ").trim()
+    // An author search's results all belong to that author, even co-written ones listed under someone else
+    const key = (shelfAuthor || primaryAuthor(book)).toLowerCase().replace(/[^a-z\s]/g, "").replace(/\s+/g, " ").trim()
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(book)
   }
@@ -592,6 +593,16 @@ export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[]): T[]
           !(book.categories || []).length &&
           (!asText(book.publisher).trim() || asText(book.id).startsWith("OL"))
         if (bare) dropped.add(book)
+      }
+    }
+
+    // Two books bound together: "Union Street & Blow Your House Down"
+    const simple = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/^(the|a|an) /, "").trim()
+    const titles = new Set(group.map((b) => simple(asText(b.title))))
+    for (const book of group) {
+      const parts = asText(book.title).split(/\s+&\s+|\s*\/\s*/)
+      if (parts.length >= 2 && parts.filter((p) => titles.has(simple(p))).length >= 1 && parts.every((p) => simple(p).length > 0)) {
+        dropped.add(book)
       }
     }
 

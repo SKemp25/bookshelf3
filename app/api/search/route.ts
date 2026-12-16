@@ -428,13 +428,14 @@ export async function GET(request: NextRequest) {
   try {
     if (author && !title && !q) {
       // Relevance and newest-first are both asked for, so new releases are not buried
-      const byAuthor = dropNamesakeOutliers(filterLibraryBooks(await searchGoogleByAuthor(author, 40) || []))
+      const byAuthor = dropNamesakeOutliers(filterLibraryBooks(await searchGoogleByAuthor(author, 40) || []), author)
       // Share descriptions before trimming, so a kept edition can use one that is cut
       shareDetailsAcrossCopies(byAuthor)
       const books = newestFirst(byAuthor).slice(0, maxResults)
       if (books.length > 0) {
         await fillMissingDescriptions(books, 8000)
-        return NextResponse.json(books)
+        // Check again now descriptions are in: bare records stand out only then
+        return NextResponse.json(dropNamesakeOutliers(books, author))
       }
     } else {
       // A plain-words query first: Google often returns nothing for filter-only queries
@@ -495,12 +496,12 @@ export async function GET(request: NextRequest) {
       if (!kept || firstYear(book) < firstYear(kept)) earliest.set(key, book)
     }
     olBooks = filterLibraryBooks(Array.from(earliest.values()))
-    if (author && !title) olBooks = dropNamesakeOutliers(olBooks)
+    if (author && !title) olBooks = dropNamesakeOutliers(olBooks, author)
     // An author's books go newest first so recent ones are not cut off the list;
     // a title search keeps Open Library's best matches at the top
     const books = (author && !title ? newestFirst(olBooks) : olBooks).slice(0, maxResults)
     await fillMissingDescriptions(books, 8000)
-    return NextResponse.json(books, { status: 200 })
+    return NextResponse.json(author && !title ? dropNamesakeOutliers(books, author) : books, { status: 200 })
   } catch {
     return NextResponse.json([], { status: 200 })
   }

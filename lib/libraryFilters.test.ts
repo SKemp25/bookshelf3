@@ -293,6 +293,18 @@ describe("odd results seen on the shelf (Dec 2026)", () => {
     assert.deepEqual(dropNamesakeOutliers(books).map((x) => x.title), ["Trespasses", "Stations", "The End of the World Is a Cul de Sac"])
   })
 
+  it("drops two-in-one volumes and co-written namesake books in an author search", () => {
+    const books = [
+      b("Union Street", "Pat Barker"),
+      b("Blow Your House Down", "Pat Barker"),
+      b("Regeneration", "Pat Barker"),
+      b("Life Class", "Pat Barker"),
+      b("Union Street & Blow You House Down", "Pat Barker", { categories: [] }),
+      b("The Between the Lions Book for Parents", "Linda K. Rath", { authors: ["Linda K. Rath", "Pat Barker"], categories: ["Education"] }),
+    ]
+    assert.deepEqual(dropNamesakeOutliers(books, "Pat Barker").map((x) => x.title), ["Union Street", "Blow Your House Down", "Regeneration", "Life Class"])
+  })
+
   it("leaves authors with only a few books alone", () => {
     const few = [b("A Novel", "Jo Smith"), b("Cat Care", "Jo Smith", { categories: ["Pets"] })]
     assert.equal(dropNamesakeOutliers(few).length, 2)
