@@ -204,7 +204,7 @@ export default function SignUpForm() {
     <div className="w-full max-w-md space-y-8 my-4">
       <div className="space-y-2 text-center">
         <div className="bg-white border-4 border-black rounded-full px-6 py-2 inline-block mb-4">
-          <h1 className="text-black font-black text-2xl tracking-tight">My Bookcase</h1>
+          <h1 className="text-black font-black text-2xl tracking-tight">MyBookshelf</h1>
         </div>
         <h2 className="text-3xl font-semibold tracking-tight text-white">Create Account</h2>
         <p className="text-lg text-orange-100">Start building your personal library</p>
