@@ -22,7 +22,7 @@ import TooltipManager from "./TooltipManager"
 import OnboardingTour from "./OnboardingTour"
 import { logError } from "./ErrorLogger"
 import { ChevronDown, ChevronUp, Users, BookOpen, Settings, HelpCircle, Search, Grid3x3, List, ArrowUpDown, Filter, User, Download, LogOut, LogIn, X, Menu, Heart, BookmarkPlus, BookCheck, BookX, FileText, BarChart3 } from "lucide-react"
-import Link from "next/link"
+import MyReading from "./MyReading"
 import type { Book, User as UserType, Platform, AdvancedFilterState } from "@/lib/types"
 import { trackEvent, ANALYTICS_EVENTS } from "@/lib/analytics"
 import { normalizeAuthorName } from "./AuthorManager"
@@ -217,7 +217,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   const [isAuthorsOpen, setIsAuthorsOpen] = useState(false)
   const [isRecommendationsOpen, setIsRecommendationsOpen] = useState(false)
   const [highContrast, setHighContrast] = useState(false)
-  const [footerView, setFooterView] = useState<"library" | "favorites" | "want-to-read" | "finished" | null>(null)
+  const [footerView, setFooterView] = useState<"library" | "favorites" | "want-to-read" | "finished" | "my-reading" | null>(null)
   const [showExportDialog, setShowExportDialog] = useState(false)
   // Initialize color theme from localStorage if available
   const [colorTheme, setColorTheme] = useState<ColorTheme>(() => {
@@ -392,6 +392,26 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [showAuthDialog, setShowAuthDialog] = useState(false)
   const isMobileLayout = useIsMobile()
+
+  // /my-reading sends people here with ?view=my-reading
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("view") === "my-reading") {
+      setFooterView("my-reading")
+      window.history.replaceState(null, "", window.location.pathname)
+    }
+  }, [])
+
+  // What the My reading view needs, in plain objects
+  const myReadingInput = useMemo(
+    () => ({
+      books,
+      readBooks: Array.from(readBooks),
+      wantToReadBooks: Array.from(wantToReadBooks),
+      bookRatings: Object.fromEntries(bookRatings),
+      readDates: Object.fromEntries(readDates),
+    }),
+    [books, readBooks, wantToReadBooks, bookRatings, readDates],
+  )
   const showSidebar = sidebarOpen // Show sidebar on all devices when open
 
   const [userState, setUserState] = useState<UserType>({
@@ -1435,7 +1455,10 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                 placeholder={newLook ? (isMobileLayout ? "Search" : "Search books") : "Search books..."}
                 aria-label="Search your books and authors"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value)
+                  if (footerView === "my-reading") setFooterView(null)
+                }}
                 className={newLook ? "nl-search pl-11 pr-12 w-full placeholder:text-gray-500" : "pl-10 pr-10 w-full text-sm md:text-base bg-white text-black placeholder:text-gray-500"}
               />
               {searchQuery && (
@@ -1702,6 +1725,10 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
             }}
           />
 
+          {footerView === "my-reading" ? (
+            <MyReading input={myReadingInput} user={currentUser} />
+          ) : (
+          <>
           {/* Reading Progress */}
           {newLook ? (
             <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
@@ -1924,6 +1951,8 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                 sharedBooks={new Set()}
                 />
             </div>
+          </>
+          )}
           </main>
         </div>
 
@@ -1945,10 +1974,10 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                 </button>
               )
             })}
-            <Link href="/my-reading" className="nl-tab no-underline">
+            <button type="button" className="nl-tab" aria-pressed={footerView === "my-reading"} onClick={() => setFooterView("my-reading")}>
               <BarChart3 className="h-6 w-6" aria-hidden="true" />
               My reading
-            </Link>
+            </button>
             <button type="button" className="nl-tab" onClick={() => setShowSettingsDialog(true)} data-onboarding="settings">
               <Settings className="h-6 w-6" aria-hidden="true" />
               Settings
@@ -2045,13 +2074,17 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
             <span className="text-xs">Finished</span>
           </Button>
           
-          <Link
-            href="/my-reading"
-            className="flex flex-col items-center gap-1 rounded-md px-3 py-2 text-white no-underline hover:bg-white/20"
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            className={`flex flex-col items-center gap-1 h-auto py-2 hover:bg-white/20 ${footerView === "my-reading" ? "bg-white/20" : ""}`}
+            onClick={() => setFooterView(footerView === "my-reading" ? null : "my-reading")}
+            aria-pressed={footerView === "my-reading"}
+            style={{ color: 'white' }}
           >
             <BarChart3 className="w-5 h-5 md:w-6 md:h-6" style={{ color: 'white' }} aria-hidden="true" />
             <span className="text-xs">My reading</span>
-          </Link>
+          </Button>
           
           <Button 
             variant="ghost" 

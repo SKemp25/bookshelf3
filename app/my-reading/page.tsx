@@ -1,7 +1,6 @@
-import MyReading from "../components/MyReading"
+import { redirect } from "next/navigation"
 
-export const metadata = { title: "My reading - MyBookshelf" }
-
+// My reading is now a view inside the main page.
 export default function MyReadingPage() {
-  return <MyReading />
+  redirect("/?view=my-reading")
 }

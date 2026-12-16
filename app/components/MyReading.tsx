@@ -1,9 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import Link from "next/link"
-import { ArrowLeft, BookOpen } from "lucide-react"
-import { normalizeReadDate, formatReadDate, type ReadDate } from "@/lib/readDates"
+import { BookOpen } from "lucide-react"
+import { formatReadDate } from "@/lib/readDates"
 import {
   computeStats,
   goalPace,
@@ -33,33 +32,6 @@ function coverColour(id: string): string {
   let h = 0
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0
   return COVER_COLOURS[h % COVER_COLOURS.length]
-}
-
-const EMPTY: StatsInput = { books: [], readBooks: [], wantToReadBooks: [], bookRatings: {}, readDates: {} }
-
-function loadInput(user: string): StatsInput {
-  try {
-    const raw = localStorage.getItem(`bookshelf_data_${user}`)
-    if (!raw) return EMPTY
-    const d = JSON.parse(raw)
-    const readDates: Record<string, ReadDate> = {}
-    for (const [k, v] of Object.entries(d.readDates || {})) {
-      const date = normalizeReadDate(v)
-      if (date) readDates[k] = date
-    }
-    return {
-      books: (d.books || []).map((b: any) => ({
-        ...b,
-        author: b?.author || (Array.isArray(b?.authors) ? b.authors[0] : "") || "Unknown",
-      })),
-      readBooks: Array.isArray(d.readBooks) ? d.readBooks : [],
-      wantToReadBooks: Array.isArray(d.wantToReadBooks) ? d.wantToReadBooks : [],
-      bookRatings: d.bookRatings && typeof d.bookRatings === "object" ? d.bookRatings : {},
-      readDates,
-    }
-  } catch {
-    return EMPTY
-  }
 }
 
 function Cover({ item }: { item: ReadItem }) {
@@ -129,10 +101,8 @@ function GoalEditor({
   )
 }
 
-export default function MyReading() {
-  const [user, setUser] = useState<string | null>(null)
-  const [ready, setReady] = useState(false)
-  const [input, setInput] = useState<StatsInput>(EMPTY)
+/** The "My reading" view, shown inside the main page with the shelf's data. */
+export default function MyReading({ input, user }: { input: StatsInput; user: string }) {
   const [goals, setGoals] = useState<Goals>({})
   const [period, setPeriod] = useState<Period>("year")
   const [editingGoal, setEditingGoal] = useState(false)
@@ -140,19 +110,12 @@ export default function MyReading() {
   const thisYear = today.getFullYear()
 
   useEffect(() => {
-    const loggedIn = localStorage.getItem("bookshelf_is_logged_in") === "true"
-    const current = localStorage.getItem("bookshelf_current_user") || ""
-    if (loggedIn && current) {
-      setUser(current)
-      setInput(loadInput(current))
-      try {
-        setGoals(normalizeGoals(JSON.parse(localStorage.getItem(goalsKey(current)) || "{}")))
-      } catch {
-        setGoals({})
-      }
+    try {
+      setGoals(normalizeGoals(JSON.parse(localStorage.getItem(goalsKey(user)) || "{}")))
+    } catch {
+      setGoals({})
     }
-    setReady(true)
-  }, [])
+  }, [user])
 
   const saveGoals = (g: Goals) => {
     setGoals(g)
@@ -164,43 +127,11 @@ export default function MyReading() {
   const yearStats = useMemo(() => computeStats(input, "year", today), [input, today])
   const isYear = period === "year"
   const maxBar = Math.max(1, ...stats.bars.map((b) => b.count))
+  const busiestMonths = stats.busiest ? stats.bars.filter((b) => b.count === stats.busiest!.count).map((b) => b.fullLabel) : []
   const ratingTotal = stats.ratings.loved + stats.ratings.liked + stats.ratings.notForMe
   const goalNow = goals[thisYear]
   const goalNext = goals[thisYear + 1]
   const monthName = today.toLocaleString("en-GB", { month: "long" })
-
-  const header = (
-    <header className="flex items-center gap-4 px-4 py-4 md:px-8" style={{ background: ORANGE }}>
-      <div className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[#FFFFFF]">
-        <BookOpen className="h-6 w-6" style={{ color: ORANGE_DARK }} aria-hidden="true" />
-      </div>
-      <div className="flex-1 text-[26px] font-bold text-[#FFFFFF] md:text-[30px]">MyBookshelf</div>
-      <Link
-        href="/"
-        className="flex min-h-[52px] shrink-0 items-center gap-2 whitespace-nowrap rounded-[14px] px-4 text-[19px] font-semibold text-[#FFFFFF] no-underline"
-        style={{ background: "rgba(120, 40, 5, 0.45)" }}
-      >
-        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-        My books
-      </Link>
-    </header>
-  )
-
-  if (!ready) {
-    return <div className="min-h-screen bg-[#F4F3EF]">{header}</div>
-  }
-
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-[#F4F3EF] text-[#1C1A17]">
-        {header}
-        <main className="mx-auto max-w-[1180px] px-4 py-10 md:px-8">
-          <h1 className="m-0 text-[36px] font-extrabold">My reading</h1>
-          <p className="mt-3 text-[20px] text-[#5E5A54]">Sign in on the main page to see your reading.</p>
-        </main>
-      </div>
-    )
-  }
 
   const totals = [
     {
@@ -232,10 +163,8 @@ export default function MyReading() {
   ]
 
   return (
-    <div className="min-h-screen bg-[#F4F3EF] text-[18px] leading-[1.45] text-[#1C1A17]">
-      {header}
-
-      <main className="mx-auto flex max-w-[1180px] flex-col gap-5 px-4 pb-14 pt-7 md:gap-6 md:px-8">
+    <div className="mx-auto max-w-[1180px] text-[18px] leading-[1.45] text-[#1C1A17]">
+      <div className="flex flex-col gap-5 pb-10 md:gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="m-0 text-[34px] font-extrabold tracking-tight md:text-[40px]">My reading</h1>
@@ -279,7 +208,9 @@ export default function MyReading() {
             <p className={`${muted} m-0 mb-4 mt-1`}>
               {stats.busiest
                 ? isYear
-                  ? `${stats.busiest.fullLabel} was your busiest month`
+                  ? busiestMonths.length > 1
+                    ? `Your busiest months: ${busiestMonths.join(", ")}`
+                    : `${stats.busiest.fullLabel} was your busiest month`
                   : stats.busiest.label === "Earlier"
                     ? "Most of your reading has no finished date"
                     : `${stats.busiest.label} is your biggest year so far`
@@ -297,7 +228,7 @@ export default function MyReading() {
                     className="w-full max-w-[64px] rounded-t-[8px]"
                     style={{
                       height: `${Math.round((b.count / maxBar) * 170)}px`,
-                      background: stats.busiest && b.label === stats.busiest.label ? ORANGE_DARK : ORANGE_SOFT,
+                      background: stats.busiest && b.count === stats.busiest.count ? ORANGE_DARK : ORANGE_SOFT,
                     }}
                   />
                 </div>
@@ -512,7 +443,7 @@ export default function MyReading() {
         <p className={`${muted} m-0 mt-2 text-center`}>
           Only books with a finished date count towards a year. Books marked "A while ago" show under All years.
         </p>
-      </main>
+      </div>
     </div>
   )
 }
