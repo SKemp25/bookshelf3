@@ -74,7 +74,25 @@ export function registerUser(fullName: string, email: string, password: string) 
 
   writeUsers(users)
   setCurrentUserEmail(key)
+  notifyOwnerOfSignUp(fullName.trim(), email.trim())
   return { success: true }
+}
+
+// Tells the app owner a new account was made on some device (see
+// app/api/notify-signup). Fire-and-forget: sign-up never waits on it or fails
+// because of it. keepalive lets it finish while the page redirects.
+function notifyOwnerOfSignUp(fullName: string, email: string) {
+  if (!isBrowser() || typeof fetch !== "function") return
+  try {
+    fetch("/api/notify-signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fullName, email }),
+      keepalive: true,
+    }).catch(() => {})
+  } catch {
+    // ignore
+  }
 }
 
 export function authenticateUser(email: string, password: string) {
