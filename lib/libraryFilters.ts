@@ -421,9 +421,54 @@ export function isPlaceholderTitle(book: LibraryBookLike): boolean {
   return /^(new|untitled)\b[\w\s'\u2019.-]*\b(novel|thriller|mystery|book)(\s+\d+)?$/i.test(title)
 }
 
+// Scripts that never appear in an English edition's title
+const NON_LATIN_SCRIPT = /[\u0370-\u03FF\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/
+
+const ENGLISH_WORDS = new Set(["the", "and", "of", "to", "in", "is", "was", "with", "his", "her", "that", "for", "a", "an", "it", "she", "he", "this", "from", "by", "their", "who", "on"])
+const FOREIGN_WORDS = new Set([
+  // German
+  "der", "das", "und", "ein", "eine", "nicht", "ist", "mit", "sich", "auf", "dem", "den", "zu", "von", "ihr", "sie", "wird", "auch", "nach", "aus",
+  // French
+  "les", "et", "est", "une", "dans", "pour", "qui", "avec", "sur", "pas", "elle", "du", "au", "ces", "sont",
+  // Spanish / Portuguese / Italian
+  "el", "los", "las", "y", "por", "con", "una", "para", "su", "como", "pero", "del", "não", "uma", "com", "il", "di", "che", "della", "gli", "è",
+  // Dutch / Scandinavian
+  "het", "een", "niet", "zijn", "och", "att", "är", "og", "ikke", "jeg",
+])
+// Words that only mark a foreign title (not also English words such as "die" or "la")
+const FOREIGN_TITLE_WORDS = new Set(["der", "das", "des", "und", "ein", "eine", "les", "et", "une", "los", "las", "y", "del", "della", "het", "een", "och", "og"])
+
+function words(text: string): string[] {
+  return text.toLowerCase().split(/[^\p{L}']+/u).filter(Boolean)
+}
+
+/**
+ * Catches translated editions whose language field is missing or wrong:
+ * a title in a non-Latin script, a description mostly in another language,
+ * or (with no description) a title built from foreign words such as
+ * "Ruf des Kuckucks".
+ */
+export function looksNonEnglish(book: LibraryBookLike): boolean {
+  const title = asText(book.title)
+  if (NON_LATIN_SCRIPT.test(title)) return true
+  const description = words(asText(book.description)).slice(0, 120)
+  if (description.length >= 12) {
+    let english = 0
+    let foreign = 0
+    for (const w of description) {
+      if (ENGLISH_WORDS.has(w)) english++
+      else if (FOREIGN_WORDS.has(w)) foreign++
+    }
+    return foreign > english * 2 && foreign >= 4
+  }
+  const titleWords = words(title)
+  return titleWords.some((w) => FOREIGN_TITLE_WORDS.has(w)) && !titleWords.some((w) => ENGLISH_WORDS.has(w))
+}
+
 export function isAllowedLibraryBook(book: LibraryBookLike): boolean {
   if (isPlaceholderTitle(book)) return false
   if (!isEnglishLanguage(book.language)) return false
+  if (looksNonEnglish(book)) return false
   if (isLikelyDifferentAuthor(book)) return false
   if (isArchivalRecord(book)) return false
   if (isSummarizedOrStudyGuide(book)) return false

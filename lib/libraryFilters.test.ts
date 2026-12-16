@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   filterLibraryBooks,
+  looksNonEnglish,
   isAllowedLibraryBook,
   isArchivalRecord,
   isPlaceholderTitle,
@@ -175,5 +176,34 @@ describe("placeholder titles", () => {
     assert.equal(isPlaceholderTitle({ title: "Midnight and Blue" }), false)
     assert.equal(isPlaceholderTitle({ title: "New Moon" }), false)
     assert.equal(isPlaceholderTitle({ title: "The New Book of Rhymes" }), false)
+  })
+})
+
+describe("translated editions with a missing or wrong language", () => {
+  it("drops titles in Hebrew and other non-Latin scripts", () => {
+    assert.equal(looksNonEnglish({ title: "קבר דוהר", language: "en" }), true)
+    assert.equal(isAllowedLibraryBook({ title: "קבר דוהר", author: "Robert Galbraith" }), false)
+  })
+
+  it("drops a German title with no description", () => {
+    assert.equal(isAllowedLibraryBook({ title: "Ruf des Kuckucks", author: "Robert Galbraith" }), false)
+  })
+
+  it("drops a book whose description is in German", () => {
+    assert.equal(
+      looksNonEnglish({
+        title: "Der Seidenspinner",
+        description: "Als der Schriftsteller Owen Quine verschwindet, bittet seine Frau den Privatdetektiv Cormoran Strike, ihn zu finden. Sie glaubt, dass er sich nur versteckt hat, wie schon so oft. Doch Strike findet nicht nur ihn, sondern auch eine Leiche.",
+      }),
+      true,
+    )
+  })
+
+  it("keeps English books, including ones with foreign words in the title", () => {
+    assert.equal(isAllowedLibraryBook({ title: "The Cuckoo's Calling", language: "en", description: "When a troubled model falls to her death from a snow-covered Mayfair balcony, it is assumed that she has committed suicide. However, her brother has his doubts, and calls in private investigator Cormoran Strike." }), true)
+    assert.equal(isAllowedLibraryBook({ title: "Les Misérables", language: "en", description: "Victor Hugo's novel of the French underworld follows the ex-convict Jean Valjean in his search for redemption and the people who are drawn into his life." }), true)
+    assert.equal(isAllowedLibraryBook({ title: "Die Hard", language: "en" }), true)
+    assert.equal(isAllowedLibraryBook({ title: "Circe", language: "en" }), true)
+    assert.equal(isAllowedLibraryBook({ title: "North Woods" }), true)
   })
 })
