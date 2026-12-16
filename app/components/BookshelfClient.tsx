@@ -1394,12 +1394,14 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   }
 
   const currentTheme = colorThemes[colorTheme] || colorThemes.orange
+  // Penguin orange: black type and a white title badge on the orange bars, like the classic covers
+  const penguinBars = !newLook && !highContrast && isFeatureOn("compactCards") && colorTheme === "orange"
 
   return (
     <div className={`h-screen flex flex-col overflow-hidden ${highContrast ? 'bg-black' : newLook ? '' : currentTheme.bgGradient}`}>
       {/* Header - Same depth as footer, white text */}
       <header
-        className={`sticky top-0 z-50 text-white shadow-sm ${highContrast ? 'bg-black border-b-4 border-white' : newLook ? 'nl-header' : ''}`}
+        className={`sticky top-0 z-50 text-white shadow-sm ${highContrast ? 'bg-black border-b-4 border-white' : newLook ? 'nl-header' : penguinBars ? 'penguin-bar border-b-4 border-black' : ''}`}
         style={!highContrast && !newLook ? { backgroundColor: currentTheme.footerColor } : undefined}
       >
         <div className="flex items-center justify-between px-4 md:px-6 py-3 gap-2 md:gap-4">
@@ -1420,6 +1422,8 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                     <BookOpen className="h-7 w-7" style={{ color: "var(--nl-accent)" }} aria-hidden="true" />
                     <span className="sr-only lg:not-sr-only">MyBookshelf</span>
                   </>
+                ) : penguinBars ? (
+                  <span className="penguin-badge">MY BOOKCASE</span>
                 ) : (
                   "MY BOOKCASE"
                 )}
@@ -1964,7 +1968,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
         </nav>
       ) : (
       <footer 
-        className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 shadow-lg"
+        className={`fixed bottom-0 left-0 right-0 z-50 shadow-lg ${penguinBars ? "penguin-bar border-t-4 border-black" : "border-t border-gray-200"}`}
         style={{ backgroundColor: currentTheme.footerColor }}
         data-onboarding="footer"
       >

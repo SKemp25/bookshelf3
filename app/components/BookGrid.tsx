@@ -886,6 +886,7 @@ export default function BookGrid({
       book.pageCount && book.pageCount > 0 ? `${book.pageCount} pages` : null,
       book.language && book.language !== "en" ? book.language.toUpperCase() : null,
     ].filter(Boolean)
+    const readDate = status === "read" ? readDates.get(bookId) : undefined
     const stop = (fn: () => void) => (e: React.MouseEvent) => {
       e.stopPropagation()
       fn()
@@ -898,9 +899,12 @@ export default function BookGrid({
       <article
         key={`${book.id}-${index}`}
         data-book-id={book.id}
-        onClick={() => onBookClick?.(book.id)}
-        style={{ cursor: onBookClick ? "pointer" : "default" }}
-        className={`compact-card flex flex-col gap-3 rounded-xl border-2 border-black bg-white p-3 text-black ${
+        onClick={() => {
+          toggleDescription(book.id)
+          onBookClick?.(book.id)
+        }}
+        style={{ cursor: "pointer" }}
+        className={`compact-card flex h-full flex-col gap-3 rounded-xl border-2 border-black bg-white p-3 text-black ${
           isUpcoming ? "ring-4 ring-yellow-300" : isRecommendedAuthor ? "ring-4 ring-blue-200" : ""
         }`}
       >
@@ -943,6 +947,11 @@ export default function BookGrid({
             {facts.length > 0 && (
               <p className={`text-sm ${isUpcoming ? "font-bold text-emerald-700" : "text-gray-700"}`}>{facts.join(" · ")}</p>
             )}
+            {readDate && (
+              <p className="text-sm font-semibold text-gray-800">
+                {"before" in readDate ? "Read" : "Finished"} {formatReadDate(readDate).replace("Before", "before")}
+              </p>
+            )}
             {status !== "unread" && (
               <Badge className={`${getStatusColor(status)} mt-1 border-2 border-black text-xs font-bold uppercase`}>
                 {getStatusText(status)}
@@ -951,8 +960,12 @@ export default function BookGrid({
           </div>
         </div>
 
+        <p className={`text-sm leading-relaxed text-gray-800 ${isOpen ? "" : "line-clamp-3"}`}>
+          {book.description || <span className="italic text-gray-500">No description available.</span>}
+        </p>
+
         {status === "read" ? (
-          <div className="flex items-center gap-2">
+          <div className="mt-auto flex items-center gap-2">
             <button
               type="button"
               onClick={stop(() => setRating("loved"))}
@@ -990,7 +1003,7 @@ export default function BookGrid({
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="mt-auto flex items-center gap-2">
             <button
               type="button"
               onClick={stop(() => handleMarkAsRead(bookId, book.title, bookAuthor))}
@@ -1030,15 +1043,8 @@ export default function BookGrid({
           </div>
         )}
 
-        {renderNote(bookId, book)}
-
         {isOpen && (
           <div className="space-y-3 border-t-2 border-gray-100 pt-3" onClick={(e) => e.stopPropagation()}>
-            {book.description ? (
-              <p className="text-sm leading-relaxed text-gray-800">{book.description}</p>
-            ) : (
-              <p className="text-sm italic text-gray-500">No description available.</p>
-            )}
             {platforms.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {platforms.slice(0, 4).map((platform, i) => (
@@ -1171,7 +1177,7 @@ export default function BookGrid({
 
   return (
     <>
-      <div className={newLook ? "grid gap-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3" : compactCards ? "grid items-start gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
+      <div className={newLook ? "grid gap-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3" : compactCards ? "grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
         {sortedBooks.map((book, index) => {
           if (newLook) return renderNewLookCard(book, index)
           if (compactCards) return renderCompactCard(book, index)
