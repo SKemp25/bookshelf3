@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { cleanDisplayTitle, dropNamesakeOutliers, filterLibraryBooks, isEnglishLanguage, normalizeLanguageCode } from "@/lib/libraryFilters"
+import { upcomingFromAppleResults } from "@/lib/appleUpcoming"
 
 // Backup lookups fetch details book by book, which can take longer than the default limit
 export const maxDuration = 60
@@ -222,6 +223,8 @@ async function searchGoogleByAuthor(author: string, maxResults: number): Promise
     [`${author} inauthor:${lastName}`, "relevance"],
     [`inauthor:"${author}"`, "relevance"],
     [author, "newest"],
+    // Announced books are often only found when the filter query is ordered newest first
+    [`inauthor:"${author}"`, "newest"],
   ]
   const results = await Promise.all(queries.map(([query, orderBy]) => fetchGoogle(query, maxResults, orderBy)))
   if (results.every((list) => list === null)) return null
@@ -323,7 +326,7 @@ function plainText(html: string): string {
 // Google's search results sometimes leave out a description that the
 // volume's own page has, especially for recent books
 async function googleVolumeDescription(volumeId: string): Promise<string> {
-  if (!volumeId || volumeId.startsWith("OL") || volumeId.startsWith("GB-")) return ""
+  if (!volumeId || volumeId.startsWith("OL") || volumeId.startsWith("GB-") || volumeId.startsWith("AB-")) return ""
   try {
     const data = await fetchGoogleJson(new URL(`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(volumeId)}`))
     return typeof data?.volumeInfo?.description === "string" ? plainText(data.volumeInfo.description) : ""
@@ -354,6 +357,31 @@ async function appleBooksDescription(book: NormalizedBook): Promise<string> {
   } catch {
     return ""
   }
+}
+
+// Apple Books lists announced books for pre-order with their release date, even
+// when Google's search leaves them out, so it is asked for an author's upcoming books
+async function appleUpcomingBooks(author: string): Promise<NormalizedBook[]> {
+  try {
+    const url = new URL("https://itunes.apple.com/search")
+    url.searchParams.set("term", author)
+    url.searchParams.set("media", "ebook")
+    url.searchParams.set("attribute", "authorTerm")
+    url.searchParams.set("limit", "50")
+    url.searchParams.set("country", "US")
+    const resp = await fetch(url.toString(), { ...CACHE_A_DAY, signal: AbortSignal.timeout(4000) })
+    if (!resp.ok) return []
+    const data = await resp.json()
+    return upcomingFromAppleResults(Array.isArray(data?.results) ? data.results : [], author) as NormalizedBook[]
+  } catch {
+    return []
+  }
+}
+
+// Apple's upcoming books are added only when the list has no copy of them yet
+function withUpcoming(books: NormalizedBook[], upcoming: NormalizedBook[]): NormalizedBook[] {
+  const have = new Set(books.map((book) => titleKey(book.title)))
+  return [...books, ...upcoming.filter((book) => !have.has(titleKey(book.title)))]
 }
 
 function copyKey(book: NormalizedBook): string {
@@ -424,11 +452,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Provide q, title, author, or a combination." }, { status: 400 })
   }
 
+  // An author's announced books, asked of Apple alongside Google (used by both paths below)
+  const appleUpcoming: Promise<NormalizedBook[]> = author && !title && !q ? appleUpcomingBooks(author) : Promise.resolve([])
+
   // 1) Try Google Books first (fast + rich metadata)
   try {
     if (author && !title && !q) {
       // Relevance and newest-first are both asked for, so new releases are not buried
-      const byAuthor = dropNamesakeOutliers(filterLibraryBooks(await searchGoogleByAuthor(author, 40) || []), author)
+      const [fromGoogle, upcoming] = await Promise.all([searchGoogleByAuthor(author, 40), appleUpcoming])
+      const byAuthor = dropNamesakeOutliers(filterLibraryBooks(withUpcoming(fromGoogle || [], upcoming)), author)
       // Share descriptions before trimming, so a kept edition can use one that is cut
       shareDetailsAcrossCopies(byAuthor)
       const books = newestFirst(byAuthor).slice(0, maxResults)
@@ -485,6 +517,8 @@ export async function GET(request: NextRequest) {
     // Open Library's author search also matches other people ("Daniel Gregory Mason" for "Daniel Mason")
     let olBooks = mapOpenLibraryDocs(data?.docs)
     if (author) olBooks = olBooks.filter((book) => isByAuthor(book, author))
+    // Open Library has no future dates, so add the author's announced books from Apple
+    if (author && !title && !q) olBooks = withUpcoming(olBooks, await appleUpcoming)
     // Open Library often lists the same book several times; keep the earliest so the
     // card shows the first publication and the lookups below are not wasted.
     // Same title by different authors are different books ("Circe" by Madeline Miller and others).

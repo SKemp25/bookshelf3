@@ -26,6 +26,7 @@ import {
   ArrowUp,
   ArrowDown,
   ChevronDown,
+  Pencil,
 } from "lucide-react"
 import type { Book, Platform } from "@/lib/types"
 import { formatReadDate, type ReadDate } from "@/lib/readDates"
@@ -596,6 +597,24 @@ export default function BookGrid({
       e.stopPropagation()
       onEditNote?.(bookId, book.title, book.author)
     }
+    // The finished date and rating chips open the details box (with a small pencil
+    // so people know they can tap them); elsewhere they are plain labels
+    const editableChip = (extraClass: string, content: React.ReactNode) =>
+      canEditDetails ? (
+        <button
+          type="button"
+          onClick={editDetails}
+          className="nl-pill-tap"
+          aria-label={`Change when you read ${book.title} and how you liked it`}
+        >
+          <span className={`nl-pill ${extraClass}`}>
+            {content}
+            <Pencil className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+          </span>
+        </button>
+      ) : (
+        <span className={`nl-pill ${extraClass}`}>{content}</span>
+      )
     const facts = [
       book.publishedDate && !isUpcoming ? formatPublishedDate(book.publishedDate) : null,
       book.pageCount && book.pageCount > 0 ? `${book.pageCount} pages` : null,
@@ -656,18 +675,23 @@ export default function BookGrid({
                   Coming {formatUpcomingDate(book.publishedDate)}
                 </span>
               )}
-              {status === "read" && (
-                <span className="nl-pill">
-                  <BookCheck className="h-4 w-4" aria-hidden="true" />
-                  {date ? `${"before" in date ? "Read" : "Finished"} ${formatReadDate(date).replace("Before", "before")}` : "Read"}
-                </span>
-              )}
-              {status === "read" && rating === "loved" && (
-                <span className="nl-pill nl-pill-loved">
-                  <Heart className="h-4 w-4 fill-current" aria-hidden="true" />
-                  Loved it
-                </span>
-              )}
+              {status === "read" &&
+                editableChip(
+                  "",
+                  <>
+                    <BookCheck className="h-4 w-4" aria-hidden="true" />
+                    {date ? `${"before" in date ? "Read" : "Finished"} ${formatReadDate(date).replace("Before", "before")}` : "Read"}
+                  </>,
+                )}
+              {status === "read" &&
+                rating === "loved" &&
+                editableChip(
+                  "nl-pill-loved",
+                  <>
+                    <Heart className="h-4 w-4 fill-current" aria-hidden="true" />
+                    Loved it
+                  </>,
+                )}
               {status === "want" && (
                 <span className="nl-pill">
                   <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
@@ -686,16 +710,11 @@ export default function BookGrid({
                 “{note}”
               </button>
             )}
-            {status === "read" && canEditDetails && (
-              <button type="button" onClick={editDetails} className="nl-link min-h-[2.75rem] self-start text-base">
-                {date || note ? "Edit details" : "Add when you read it"}
-              </button>
-            )}
           </div>
         </div>
 
         {book.description ? (
-          <div className="space-y-1">
+          <div className="space-y-1" data-guide="about">
             <p className={`text-base leading-relaxed ${isExpanded ? "" : "line-clamp-3"}`}>{book.description}</p>
             {book.description.length > 180 && (
               <button
@@ -715,7 +734,7 @@ export default function BookGrid({
         <div className="mt-auto space-y-3">
           {status === "read" ? (
             <div className="space-y-2">
-              <div role="group" aria-label={`How was ${book.title}?`} className="flex gap-2">
+              <div role="group" aria-label={`How was ${book.title}?`} className="flex gap-2" data-guide="choices">
                 {RATING_CHOICES.map(({ id, label, Icon }) => (
                   <button
                     key={id}
@@ -748,7 +767,7 @@ export default function BookGrid({
               )}
             </div>
           ) : (
-            <div role="group" aria-label={`Your choice for ${book.title}`} className="flex gap-2">
+            <div role="group" aria-label={`Your choice for ${book.title}`} className="flex gap-2" data-guide="choices">
               <button
                 type="button"
                 onClick={(e) => {
@@ -954,7 +973,7 @@ export default function BookGrid({
         </div>
 
         {status === "read" ? (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2" data-guide="choices">
             <button
               type="button"
               onClick={stop(() => setRating("loved"))}
@@ -985,6 +1004,7 @@ export default function BookGrid({
               onClick={stop(() => toggleDescription(book.id))}
               aria-expanded={isOpen}
               aria-label={isOpen ? "Hide details" : "More about this book"}
+              data-guide="about"
               className="tap-target flex h-11 flex-shrink-0 items-center justify-center gap-0.5 rounded-lg border-2 border-orange-500 px-2 text-sm font-bold text-orange-700 hover:bg-orange-50"
             >
               {isOpen ? "Less" : "More"}
@@ -992,7 +1012,7 @@ export default function BookGrid({
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2" data-guide="choices">
             <button
               type="button"
               onClick={stop(() => handleMarkAsRead(bookId, book.title, bookAuthor))}
@@ -1024,6 +1044,7 @@ export default function BookGrid({
               onClick={stop(() => toggleDescription(book.id))}
               aria-expanded={isOpen}
               aria-label={isOpen ? "Hide details" : "More about this book"}
+              data-guide="about"
               className="tap-target flex h-11 flex-shrink-0 items-center justify-center gap-0.5 rounded-lg border-2 border-orange-500 px-2 text-sm font-bold text-orange-700 hover:bg-orange-50"
             >
               {isOpen ? "Less" : "More"}

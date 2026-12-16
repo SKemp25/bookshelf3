@@ -22,7 +22,7 @@ export const features = {
   usageMode: true,
 
   // Step 2: everyday memory help
-  haveIReadThis: true,
+  haveIReadThis: false,
   notePrompt: true,
   nextInSeries: false,
   recentlyViewed: false,
@@ -35,6 +35,10 @@ export const features = {
 
   // Step 3: the keepsake
   yearInBooks: false,
+
+  // Page-turning welcome guide for new users (app/components/WelcomeBook.tsx).
+  // Off = the old step-by-step tooltip tour comes back.
+  welcomeBook: true,
 
   // Step 4: the new look
   newLook: true,
