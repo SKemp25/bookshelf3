@@ -15,10 +15,16 @@ const literata = Literata({ subsets: ["latin"], weight: ["400", "600"], style: [
 const atkinson = Atkinson_Hyperlegible({ subsets: ["latin"], weight: ["400", "700"], variable: "--nl-sans", display: "swap" })
 
 export const metadata: Metadata = {
-  title: "My Bookcase - Personal Reading Tracker",
+  title: "MyBookshelf",
   description: "Track your personal reading collection, discover new books, and manage your reading preferences",
   generator: "v0.app",
-  icons: { icon: "/placeholder-logo.svg" },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 }
 
 export const viewport = {
@@ -55,8 +61,7 @@ html {
         <meta name="theme-color" content="#ea580c" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="My Bookcase" />
-        <link rel="apple-touch-icon" href="/placeholder.svg?height=180&width=180" />
+        <meta name="apple-mobile-web-app-title" content="MyBookshelf" />
       </head>
       <body className="min-h-screen bg-gradient-to-br from-orange-50 to-orange-100">
         <ErrorBoundary>
