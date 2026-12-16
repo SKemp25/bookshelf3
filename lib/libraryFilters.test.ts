@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
+  cleanDisplayTitle,
+  dropNamesakeOutliers,
   filterLibraryBooks,
   looksNonEnglish,
   isAllowedLibraryBook,
@@ -205,5 +207,125 @@ describe("translated editions with a missing or wrong language", () => {
     assert.equal(isAllowedLibraryBook({ title: "Die Hard", language: "en" }), true)
     assert.equal(isAllowedLibraryBook({ title: "Circe", language: "en" }), true)
     assert.equal(isAllowedLibraryBook({ title: "North Woods" }), true)
+  })
+})
+
+describe("odd results seen on the shelf (Dec 2026)", () => {
+  const b = (title: string, author: string, extra: Record<string, unknown> = {}) => ({
+    title,
+    author,
+    authors: [author],
+    description: "A novel about things.",
+    publisher: "Penguin",
+    categories: ["Fiction"],
+    publishedDate: "2020-01-01",
+    isbn: "9780000000000",
+    ...extra,
+  })
+
+  it("drops a novelist's namesakes and stray records", () => {
+    const kennedy = [
+      b("Stations", "Louise Kennedy", { publishedDate: "2026-09-24" }),
+      b("Trespasses", "Louise Kennedy", { publishedDate: "2022-04-14" }),
+      b("Trespasses", "Louise Kennedy", { publishedDate: "2023-10-31" }),
+      b("Trespasses", "Louise Kennedy", { publishedDate: "2025-10-23" }),
+      b("Stations", "Louise Kennedy", { publishedDate: "2026-11-03" }),
+      b("The End of the World Is a Cul de Sac", "Louise Kennedy", { publishedDate: "2023-12-05" }),
+      b("The Idiot's Guide to Magic", "Louise Kennedy", { categories: ["Self-Help"], publishedDate: "2019-03-15" }),
+      b("The Idiot's Guide To Magic", "Louise Kennedy", { categories: ["Body, Mind & Spirit"] }),
+      b("Bailey Boat Cat", "Louise Kennedy", { categories: ["Sports & Recreation"] }),
+      b("The Way it Was", "Louise Kennedy", { categories: ["Juvenile Nonfiction"] }),
+      b("Sex with the Wrong Men", "Louise Kennedy", { categories: ["Biography & Autobiography"] }),
+      b("Voodoo and Vodun", "Louise Kennedy", { publishedDate: "1890-01-01", isbn: "", description: "", publisher: "", categories: [] }),
+    ]
+    const kept = dropNamesakeOutliers(filterLibraryBooks(kennedy)).map((x) => x.title)
+    assert.deepEqual(kept, ["Stations", "Trespasses", "Trespasses", "Trespasses", "Stations", "The End of the World Is a Cul de Sac"])
+  })
+
+  it("drops bare records and decades-old namesakes but keeps real books", () => {
+    const miller = [
+      b("Circe", "Madeline Miller", { publishedDate: "2018-04-19" }),
+      b("The Song of Achilles", "Madeline Miller", { publishedDate: "2011-09-05" }),
+      b("Galatea", "Madeline Miller", { publishedDate: "2013-07-04" }),
+      b("Mestra", "Madeline Miller", { publishedDate: "2026-09-29" }),
+      b("The Voice that Would Not be Silenced", "Madeline Miller", { description: "", publisher: "", categories: [], publishedDate: "2022-01-01" }),
+      b("Poodles as Pets", "Madeline Miller", { description: "", publisher: "", categories: ["Poodles"], publishedDate: "1955-01-01" }),
+    ]
+    assert.deepEqual(
+      dropNamesakeOutliers(miller).map((x) => x.title),
+      ["Circe", "The Song of Achilles", "Galatea", "Mestra"],
+    )
+  })
+
+  it("keeps library subject headings and plays by the real author", () => {
+    const barker = [
+      b("Regeneration", "Pat Barker", { publishedDate: "1991-01-01" }),
+      b("Double Vision", "Pat Barker", { categories: ["Divorced men"], publishedDate: "2003-01-01" }),
+      b("Border Crossing", "Pat Barker", { categories: ["Child psychotherapy"] }),
+      b("Life Class", "Pat Barker"),
+      b("Abandonment", "Pat Barker", { categories: ["Drama"] }),
+    ]
+    assert.equal(dropNamesakeOutliers(barker).length, 5)
+  })
+
+  it("keeps a novelist's own memoir", () => {
+    const patchett = [
+      b("Bel Canto", "Ann Patchett"),
+      b("Commonwealth", "Ann Patchett"),
+      b("The Dutch House", "Ann Patchett"),
+      b("Tom Lake", "Ann Patchett"),
+      b("These Precious Days", "Ann Patchett", { categories: ["Biography & Autobiography"], description: "From the New York Times bestselling author of The Dutch House, essays." }),
+    ]
+    assert.equal(dropNamesakeOutliers(patchett).length, 5)
+  })
+
+  it("uses Open Library's free-text subjects too", () => {
+    const ol = (title: string, subjects: string[]) => b(title, "Louise Kennedy", { id: `OL/works/${title}`, categories: subjects })
+    const books = [
+      ol("Trespasses", ["English literature"]),
+      ol("Stations", ["Fiction"]),
+      ol("The End of the World Is a Cul de Sac", ["Short stories", "Ireland"]),
+      ol("Bailey Boat Cat", ["Cats", "Sailing"]),
+      ol("Effective groupwork", ["Group work in education"]),
+      ol("Sex With All the Wrong Men", []),
+    ]
+    books[books.length - 1].description = ""
+    assert.deepEqual(dropNamesakeOutliers(books).map((x) => x.title), ["Trespasses", "Stations", "The End of the World Is a Cul de Sac"])
+  })
+
+  it("drops two-in-one volumes and co-written namesake books in an author search", () => {
+    const books = [
+      b("Union Street", "Pat Barker"),
+      b("Blow Your House Down", "Pat Barker"),
+      b("Regeneration", "Pat Barker"),
+      b("Life Class", "Pat Barker"),
+      b("Union Street & Blow You House Down", "Pat Barker", { categories: [] }),
+      b("The Between the Lions Book for Parents", "Linda K. Rath", { authors: ["Linda K. Rath", "Pat Barker"], categories: ["Education"] }),
+    ]
+    assert.deepEqual(dropNamesakeOutliers(books, "Pat Barker").map((x) => x.title), ["Union Street", "Blow Your House Down", "Regeneration", "Life Class"])
+  })
+
+  it("leaves authors with only a few books alone", () => {
+    const few = [b("A Novel", "Jo Smith"), b("Cat Care", "Jo Smith", { categories: ["Pets"] })]
+    assert.equal(dropNamesakeOutliers(few).length, 2)
+  })
+
+  it("drops box sets, bookseller listings, large print and special formats", () => {
+    assert.equal(isAllowedLibraryBook(b("The Regeneration Trilogy", "Pat Barker")), false)
+    assert.equal(isAllowedLibraryBook(b("Pat Barker Trilogy", "Pat Barker")), false)
+    assert.equal(isAllowedLibraryBook(b("Pat Barker Mixed B S/Wx21 3 Free", "Pat Barker", { description: "" })), false)
+    assert.equal(isAllowedLibraryBook(b("Regeneration", "Pat Barker", { publisher: "Charnwood", publishedDate: "1914-07-01" })), false)
+    assert.equal(isAllowedLibraryBook(b("Circe", "Madeline Miller", { subtitle: "Dyslexia Friendly Edition" })), false)
+    assert.equal(isAllowedLibraryBook(b("The Voyage Home", "Pat Barker", { subtitle: "Signed Edition" })), false)
+    assert.equal(isAllowedLibraryBook(b("Border Crossing Showcard", "Pat Barker")), false)
+    assert.equal(isAllowedLibraryBook(b("CENTURY's DAUGHTER (DUMPBIN 2", "Pat Barker")), false)
+    assert.equal(isAllowedLibraryBook(b("No Title Exists", "Kate Atkinson")), false)
+    assert.equal(isAllowedLibraryBook(b("The Voyage Home", "Pat Barker")), true)
+  })
+
+  it("tidies format notes off titles", () => {
+    assert.equal(cleanDisplayTitle("Big Sky (kindle)"), "Big Sky")
+    assert.equal(cleanDisplayTitle("Transcription [Paperback]"), "Transcription")
+    assert.equal(cleanDisplayTitle("Life After Life"), "Life After Life")
   })
 })

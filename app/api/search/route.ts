@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { filterLibraryBooks, isEnglishLanguage, normalizeLanguageCode } from "@/lib/libraryFilters"
+import { cleanDisplayTitle, dropNamesakeOutliers, filterLibraryBooks, isEnglishLanguage, normalizeLanguageCode } from "@/lib/libraryFilters"
 import { upcomingFromAppleResults } from "@/lib/appleUpcoming"
 
 // Backup lookups fetch details book by book, which can take longer than the default limit
@@ -61,7 +61,7 @@ function mapGoogleItems(items: any[] | undefined): NormalizedBook[] {
 
     return {
       id: String(item?.id || `GB-${(volumeInfo?.title || "unknown").replace(/\s+/g, "")}-${author.replace(/\s+/g, "")}`),
-      title: String(volumeInfo?.title || "Unknown Title"),
+      title: cleanDisplayTitle(String(volumeInfo?.title || "Unknown Title")),
       subtitle: String(volumeInfo?.subtitle || ""),
       author,
       authors: authors.length > 0 ? authors : [author],
@@ -460,13 +460,14 @@ export async function GET(request: NextRequest) {
     if (author && !title && !q) {
       // Relevance and newest-first are both asked for, so new releases are not buried
       const [fromGoogle, upcoming] = await Promise.all([searchGoogleByAuthor(author, 40), appleUpcoming])
-      const byAuthor = filterLibraryBooks(withUpcoming(fromGoogle || [], upcoming))
+      const byAuthor = dropNamesakeOutliers(filterLibraryBooks(withUpcoming(fromGoogle || [], upcoming)), author)
       // Share descriptions before trimming, so a kept edition can use one that is cut
       shareDetailsAcrossCopies(byAuthor)
       const books = newestFirst(byAuthor).slice(0, maxResults)
       if (books.length > 0) {
         await fillMissingDescriptions(books, 8000)
-        return NextResponse.json(books)
+        // Check again now descriptions are in: bare records stand out only then
+        return NextResponse.json(dropNamesakeOutliers(books, author))
       }
     } else {
       // A plain-words query first: Google often returns nothing for filter-only queries
@@ -502,6 +503,11 @@ export async function GET(request: NextRequest) {
       olUrl.searchParams.set("q", q)
     }
     olUrl.searchParams.set("language", "eng")
+    // Subjects let the namesake check tell a novelist from a same-name cat-book author
+    olUrl.searchParams.set(
+      "fields",
+      "key,title,subtitle,author_name,first_publish_year,cover_i,cover_edition_key,isbn,publisher,language,subject,edition_key",
+    )
 
     const resp = await fetch(olUrl.toString(), { ...CACHE_A_DAY, signal: AbortSignal.timeout(10000) })
     if (!resp.ok) {
@@ -524,11 +530,12 @@ export async function GET(request: NextRequest) {
       if (!kept || firstYear(book) < firstYear(kept)) earliest.set(key, book)
     }
     olBooks = filterLibraryBooks(Array.from(earliest.values()))
+    if (author && !title) olBooks = dropNamesakeOutliers(olBooks, author)
     // An author's books go newest first so recent ones are not cut off the list;
     // a title search keeps Open Library's best matches at the top
     const books = (author && !title ? newestFirst(olBooks) : olBooks).slice(0, maxResults)
     await fillMissingDescriptions(books, 8000)
-    return NextResponse.json(books, { status: 200 })
+    return NextResponse.json(author && !title ? dropNamesakeOutliers(books, author) : books, { status: 200 })
   } catch {
     return NextResponse.json([], { status: 200 })
   }
