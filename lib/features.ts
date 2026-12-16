@@ -22,7 +22,7 @@ export const features = {
   usageMode: true,
 
   // Step 2: everyday memory help
-  haveIReadThis: true,
+  haveIReadThis: false,
   notePrompt: true,
   nextInSeries: false,
   recentlyViewed: false,
