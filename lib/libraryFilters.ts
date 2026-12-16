@@ -585,7 +585,7 @@ export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[], shel
     }
 
     const described = group.filter((b) => asText(b.description).trim().length > 0)
-    if (described.length >= 4) {
+    if (described.length >= 2 && described.length * 2 >= group.length) {
       for (const book of group) {
         // Open Library's publisher field is often junk ("Not Avail"), so it doesn't count there
         const bare =
