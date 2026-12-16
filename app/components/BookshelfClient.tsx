@@ -21,7 +21,8 @@ import BookRecommendations from "./BookRecommendations"
 import TooltipManager from "./TooltipManager"
 import OnboardingTour from "./OnboardingTour"
 import { logError } from "./ErrorLogger"
-import { ChevronDown, ChevronUp, Users, BookOpen, Settings, HelpCircle, Search, Grid3x3, List, ArrowUpDown, Filter, User, Download, LogOut, LogIn, X, Menu, Heart, BookmarkPlus, BookCheck, BookX, FileText } from "lucide-react"
+import { ChevronDown, ChevronUp, Users, BookOpen, Settings, HelpCircle, Search, Grid3x3, List, ArrowUpDown, Filter, User, Download, LogOut, LogIn, X, Menu, Heart, BookmarkPlus, BookCheck, BookX, FileText, BarChart3 } from "lucide-react"
+import Link from "next/link"
 import type { Book, User as UserType, Platform, AdvancedFilterState } from "@/lib/types"
 import { trackEvent, ANALYTICS_EVENTS } from "@/lib/analytics"
 import { normalizeAuthorName } from "./AuthorManager"
@@ -1944,6 +1945,10 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                 </button>
               )
             })}
+            <Link href="/my-reading" className="nl-tab no-underline">
+              <BarChart3 className="h-6 w-6" aria-hidden="true" />
+              My reading
+            </Link>
             <button type="button" className="nl-tab" onClick={() => setShowSettingsDialog(true)} data-onboarding="settings">
               <Settings className="h-6 w-6" aria-hidden="true" />
               Settings
@@ -2039,6 +2044,14 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
             <BookCheck className="w-5 h-5 md:w-6 md:h-6" style={{ color: 'white' }} />
             <span className="text-xs">Finished</span>
           </Button>
+          
+          <Link
+            href="/my-reading"
+            className="flex flex-col items-center gap-1 rounded-md px-3 py-2 text-white no-underline hover:bg-white/20"
+          >
+            <BarChart3 className="w-5 h-5 md:w-6 md:h-6" style={{ color: 'white' }} aria-hidden="true" />
+            <span className="text-xs">My reading</span>
+          </Link>
           
           <Button 
             variant="ghost" 
