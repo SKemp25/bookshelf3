@@ -100,6 +100,8 @@ export default function BookGrid({
   const showCovers = memoryAids.includes("Show book covers")
   const newLook = isFeatureOn("newLook")
   const compactCards = isFeatureOn("compactCards")
+  // Notes stay saved and editable in the book details box; the shelf stays uncluttered
+  const showNotesOnCards = false
 
   // When it was read and the reader's note sit above the publisher's description.
   // Tapping either opens the "When did you finish it?" box to change them.
@@ -604,7 +606,7 @@ export default function BookGrid({
       <article
         key={`${book.id}-${index}`}
         data-book-id={book.id}
-        className="nl-card flex flex-col gap-4 p-4 md:p-5"
+        className="nl-card flex flex-col gap-3 p-4"
         onClick={() => onBookClick?.(book.id)}
         style={{ cursor: onBookClick ? "pointer" : "default" }}
       >
@@ -615,7 +617,7 @@ export default function BookGrid({
                 <img
                   src={book.thumbnail}
                   alt=""
-                  className="nl-cover h-36 w-24 md:h-[10.5rem] md:w-28"
+                  className="nl-cover h-32 w-[5.5rem] md:h-36 md:w-24"
                   loading={index < 6 ? "eager" : "lazy"}
                   fetchPriority={index < 6 ? "high" : undefined}
                   onError={(e) => {
@@ -645,7 +647,7 @@ export default function BookGrid({
 
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <h3 className="nl-serif text-xl leading-snug md:text-[1.375rem]">{book.title}</h3>
-            <p className="text-base nl-soft">{bookAuthor}</p>
+            <p className="nl-author nl-soft">{bookAuthor}</p>
             {facts.length > 0 && <p className="text-sm nl-soft">{facts.join(" · ")}</p>}
             <div className="flex flex-wrap gap-2 pt-1">
               {isUpcoming && book.publishedDate && (
@@ -674,7 +676,7 @@ export default function BookGrid({
               )}
               {status === "pass" && <span className="nl-pill">Passed</span>}
             </div>
-            {status === "read" && note && (
+            {status === "read" && note && showNotesOnCards && (
               <button
                 type="button"
                 onClick={editDetails}
@@ -1171,7 +1173,7 @@ export default function BookGrid({
 
   return (
     <>
-      <div className={newLook ? "grid gap-5 grid-cols-1 md:grid-cols-2 xl:grid-cols-3" : compactCards ? "grid items-start gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
+      <div className={newLook ? "grid gap-4 grid-cols-1 md:grid-cols-2 min-[1200px]:grid-cols-3 2xl:grid-cols-4" : compactCards ? "grid items-start gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" : "grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}>
         {sortedBooks.map((book, index) => {
           if (newLook) return renderNewLookCard(book, index)
           if (compactCards) return renderCompactCard(book, index)

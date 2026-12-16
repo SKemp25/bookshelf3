@@ -14,19 +14,19 @@
 export const LOOKS = {
   daytime: {
     label: "Daytime",
-    hint: "Warm paper and dark ink",
+    hint: "Bright white with a coloured header, like a Penguin cover",
     colors: {
-      bg: "#F5F0E6", // page
-      bar: "#ECE4D4", // header and tab bar
-      card: "#FFFDF8",
-      raised: "#F2ECE0", // quiet buttons, hover
-      ink: "#23201B",
-      soft: "#5F584C", // secondary text
-      line: "#DDD3BF",
-      lineSoft: "#ECE4D4",
+      bg: "#F6F6F4", // page
+      bar: "#FFFFFF", // tab bar
+      card: "#FFFFFF",
+      raised: "#EFEFEC", // quiet buttons, hover
+      ink: "#1F1F1C",
+      soft: "#55554F", // secondary text
+      line: "#DADAD5",
+      lineSoft: "#EBEBE7",
       loved: "#8A3415",
       lovedBg: "#F7E1D3",
-      shadow: "rgba(60, 40, 10, 0.08)",
+      shadow: "rgba(0, 0, 0, 0.07)",
     },
   },
   evening: {
@@ -49,20 +49,21 @@ export const LOOKS = {
 } as const
 
 export const ACCENTS = {
-  teal: { label: "Teal", daytime: "#1E5B58", daytimeSoft: "#E6F0ED", evening: "#86C9BD", eveningSoft: "#1E3431" },
-  gold: { label: "Gold", daytime: "#7A5A12", daytimeSoft: "#F6EEDC", evening: "#E0B064", eveningSoft: "#3A3020" },
-  orange: { label: "Orange", daytime: "#A3440F", daytimeSoft: "#F8E6DA", evening: "#F2A365", eveningSoft: "#3D2A1E" },
-  blue: { label: "Blue", daytime: "#2B4C8C", daytimeSoft: "#E5EBF6", evening: "#9DB6F0", eveningSoft: "#222D45" },
-  green: { label: "Green", daytime: "#1F5A3A", daytimeSoft: "#E3EFE7", evening: "#93C1AA", eveningSoft: "#1F3328" },
+  teal: { label: "Teal", band: "#1E6E69", daytime: "#1E5B58", daytimeSoft: "#E6F0ED", evening: "#86C9BD", eveningSoft: "#1E3431" },
+  gold: { label: "Gold", band: "#8A6514", daytime: "#7A5A12", daytimeSoft: "#F6EEDC", evening: "#E0B064", eveningSoft: "#3A3020" },
+  orange: { label: "Orange", band: "#E5702A", daytime: "#B84A0C", daytimeSoft: "#FCF0E8", evening: "#F2A365", eveningSoft: "#3D2A1E" },
+  blue: { label: "Blue", band: "#2B4C8C", daytime: "#2B4C8C", daytimeSoft: "#E5EBF6", evening: "#9DB6F0", eveningSoft: "#222D45" },
+  green: { label: "Green", band: "#1F5A3A", daytime: "#1F5A3A", daytimeSoft: "#E3EFE7", evening: "#93C1AA", eveningSoft: "#1F3328" },
 } as const
 
 export type Look = keyof typeof LOOKS
 export type Accent = keyof typeof ACCENTS
 
 export const DEFAULT_LOOK: Look = "daytime"
-export const DEFAULT_ACCENT: Accent = "teal"
+export const DEFAULT_ACCENT: Accent = "orange"
 export const LOOK_STORAGE_KEY = "bookshelf_look"
-export const ACCENT_STORAGE_KEY = "bookshelf_accent"
+// v2: everyone starts again on the orange default after the Penguin header change (Dec 2026)
+export const ACCENT_STORAGE_KEY = "bookshelf_accent_v2"
 /** The old colour theme setting; its colour becomes the starting accent. */
 export const OLD_THEME_STORAGE_KEY = "bookshelf_color_theme"
 
@@ -113,6 +114,9 @@ export function lookVariables(look: Look, accent: Accent): Record<string, string
   return {
     "--nl-bg": c.bg,
     "--nl-bar": c.bar,
+    // Header band: the accent's strong colour in Daytime (white type), the plain bar in Evening
+    "--nl-band": look === "daytime" ? a.band : c.bar,
+    "--nl-band-ink": look === "daytime" ? "#FFFFFF" : c.ink,
     "--nl-card": c.card,
     "--nl-raised": c.raised,
     "--nl-ink": c.ink,
@@ -178,7 +182,7 @@ export function applyLook(look: Look, accent: Accent): void {
   root.dataset.accent = accent
   for (const [name, value] of Object.entries(lookVariables(look, accent))) root.style.setProperty(name, value)
   const meta = document.querySelector('meta[name="theme-color"]')
-  meta?.setAttribute("content", LOOKS[look].colors.bar)
+  meta?.setAttribute("content", look === "daytime" ? ACCENTS[accent].band : LOOKS[look].colors.bar)
   window.dispatchEvent(new CustomEvent(LOOK_CHANGED_EVENT, { detail: { look, accent } }))
   try {
     localStorage.setItem(LOOK_STORAGE_KEY, look)

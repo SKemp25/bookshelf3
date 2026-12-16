@@ -37,10 +37,10 @@ export const features = {
   yearInBooks: false,
 
   // Step 4: the new look
-  newLook: false,
+  newLook: true,
   // Penguin orange look with smaller book cards: more books per screen,
   // description and shop links folded under "About this book"
-  compactCards: true,
+  compactCards: false,
   ipadSideBySide: false,
 }
 
