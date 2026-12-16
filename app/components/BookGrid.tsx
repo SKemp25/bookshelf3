@@ -599,7 +599,7 @@ export default function BookGrid({
     }
     // The finished date and rating chips open the details box (with a small pencil
     // so people know they can tap them); elsewhere they are plain labels
-    const editableChip = (extraClass: string, content: React.ReactNode) =>
+    const editableChip = (extraClass: string, content: React.ReactNode, showPencil = true) =>
       canEditDetails ? (
         <button
           type="button"
@@ -609,7 +609,7 @@ export default function BookGrid({
         >
           <span className={`nl-pill ${extraClass}`}>
             {content}
-            <Pencil className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+            {showPencil && <Pencil className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />}
           </span>
         </button>
       ) : (
@@ -691,6 +691,7 @@ export default function BookGrid({
                     <Heart className="h-4 w-4 fill-current" aria-hidden="true" />
                     Loved it
                   </>,
+                  false,
                 )}
               {status === "want" && (
                 <span className="nl-pill">
