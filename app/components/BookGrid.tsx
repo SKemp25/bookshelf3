@@ -26,6 +26,7 @@ import {
   ArrowUp,
   ArrowDown,
   ChevronDown,
+  Pencil,
 } from "lucide-react"
 import type { Book, Platform } from "@/lib/types"
 import { formatReadDate, type ReadDate } from "@/lib/readDates"
@@ -596,6 +597,24 @@ export default function BookGrid({
       e.stopPropagation()
       onEditNote?.(bookId, book.title, book.author)
     }
+    // The finished date and rating chips open the details box (with a small pencil
+    // so people know they can tap them); elsewhere they are plain labels
+    const editableChip = (extraClass: string, content: React.ReactNode) =>
+      canEditDetails ? (
+        <button
+          type="button"
+          onClick={editDetails}
+          className="nl-pill-tap"
+          aria-label={`Change when you read ${book.title} and how you liked it`}
+        >
+          <span className={`nl-pill ${extraClass}`}>
+            {content}
+            <Pencil className="h-3.5 w-3.5 opacity-70" aria-hidden="true" />
+          </span>
+        </button>
+      ) : (
+        <span className={`nl-pill ${extraClass}`}>{content}</span>
+      )
     const facts = [
       book.publishedDate && !isUpcoming ? formatPublishedDate(book.publishedDate) : null,
       book.pageCount && book.pageCount > 0 ? `${book.pageCount} pages` : null,
@@ -656,18 +675,23 @@ export default function BookGrid({
                   Coming {formatUpcomingDate(book.publishedDate)}
                 </span>
               )}
-              {status === "read" && (
-                <span className="nl-pill">
-                  <BookCheck className="h-4 w-4" aria-hidden="true" />
-                  {date ? `${"before" in date ? "Read" : "Finished"} ${formatReadDate(date).replace("Before", "before")}` : "Read"}
-                </span>
-              )}
-              {status === "read" && rating === "loved" && (
-                <span className="nl-pill nl-pill-loved">
-                  <Heart className="h-4 w-4 fill-current" aria-hidden="true" />
-                  Loved it
-                </span>
-              )}
+              {status === "read" &&
+                editableChip(
+                  "",
+                  <>
+                    <BookCheck className="h-4 w-4" aria-hidden="true" />
+                    {date ? `${"before" in date ? "Read" : "Finished"} ${formatReadDate(date).replace("Before", "before")}` : "Read"}
+                  </>,
+                )}
+              {status === "read" &&
+                rating === "loved" &&
+                editableChip(
+                  "nl-pill-loved",
+                  <>
+                    <Heart className="h-4 w-4 fill-current" aria-hidden="true" />
+                    Loved it
+                  </>,
+                )}
               {status === "want" && (
                 <span className="nl-pill">
                   <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
@@ -684,11 +708,6 @@ export default function BookGrid({
                 aria-label={`Your note on ${book.title}: ${note}. Tap to edit.`}
               >
                 “{note}”
-              </button>
-            )}
-            {status === "read" && canEditDetails && (
-              <button type="button" onClick={editDetails} className="nl-link min-h-[2.75rem] self-start text-base">
-                {date || note ? "Edit details" : "Add when you read it"}
               </button>
             )}
           </div>
