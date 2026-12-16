@@ -23,6 +23,7 @@ export type ImportResult = {
 }
 
 const UNKNOWN_AUTHOR = "Author unknown"
+const PAGE = 100
 
 // ---------------------------------------------------------------------------
 // Settings section
@@ -211,6 +212,13 @@ export function BringInBooksDialog({
   const [choices, setChoices] = useState<Map<string, ReviewChoice>>(new Map())
   const [follow, setFollow] = useState<Set<string>>(new Set())
   const [dragging, setDragging] = useState(false)
+  // Narrowing the review list for big libraries; bulk buttons act on what is shown
+  const [filterText, setFilterText] = useState("")
+  const [filterAuthor, setFilterAuthor] = useState("")
+  const [fromYear, setFromYear] = useState("")
+  const [toYear, setToYear] = useState("")
+  const [filterChoice, setFilterChoice] = useState<"" | ReviewChoice>("")
+  const [showCount, setShowCount] = useState(PAGE)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Books already on the shelf, by title + author, and whether each is marked read
@@ -224,7 +232,17 @@ export function BringInBooksDialog({
   }, [shelfBooks, readIds])
   const shelfKey = (b: { title: string; author: string }) => `${titleKey(b.title)}|${authorKey(b.author)}`
 
+  const clearFilters = () => {
+    setFilterText("")
+    setFilterAuthor("")
+    setFromYear("")
+    setToYear("")
+    setFilterChoice("")
+    setShowCount(PAGE)
+  }
+
   const reset = () => {
+    clearFilters()
     setStep("choose")
     setError("")
     setFound([])
@@ -270,6 +288,7 @@ export function BringInBooksDialog({
       const followed = new Set(followedAuthors.map((a) => a.toLowerCase()))
       const suggested = authorCounts(books.filter((b) => b.author))
         .filter((a) => a.count >= 3 && !followed.has(a.author.toLowerCase()))
+        .slice(0, 5)
         .map((a) => a.author)
       setFound(books.sort((a, b) => (b.acquired || "").localeCompare(a.acquired || "") || a.title.localeCompare(b.title)))
       setChoices(initial)
@@ -290,15 +309,38 @@ export function BringInBooksDialog({
       .slice(0, 24)
   }, [found, choices, followedAuthors])
 
-  const setAll = (choice: ReviewChoice, onlyUnfinished = false) => {
+  const years = useMemo(() => {
+    const set = new Set(found.map((b) => b.acquired?.slice(0, 4)).filter(Boolean) as string[])
+    return Array.from(set).sort()
+  }, [found])
+  const allAuthors = useMemo(() => authorCounts(found.filter((b) => b.author)), [found])
+  const undated = useMemo(() => found.filter((b) => !b.acquired).length, [found])
+  const filtering = Boolean(filterText.trim() || filterAuthor || fromYear || toYear || filterChoice)
+
+  const visible = useMemo(() => {
+    const text = filterText.trim().toLowerCase()
+    return found.filter((b) => {
+      if (filterAuthor && authorKey(b.author) !== filterAuthor) return false
+      if (text && !b.title.toLowerCase().includes(text) && !b.author.toLowerCase().includes(text)) return false
+      const year = b.acquired?.slice(0, 4)
+      if ((fromYear || toYear) && !year) return false
+      if (fromYear && year! < fromYear) return false
+      if (toYear && year! > toYear) return false
+      if (filterChoice && (choices.get(b.key) || "skip") !== filterChoice) return false
+      return true
+    })
+  }, [found, filterText, filterAuthor, fromYear, toYear, filterChoice, choices])
+
+  /** Sets every book in the current list (all pages, not only the first 100) */
+  const setShown = (choice: ReviewChoice) => {
+    const keys = visible.map((b) => b.key)
     setChoices((prev) => {
       const next = new Map(prev)
-      for (const b of found) {
-        if (onlyUnfinished && next.get(b.key) === "read") continue
-        next.set(b.key, choice)
-      }
+      keys.forEach((k) => next.set(k, choice))
       return next
     })
+    // A list filtered by status would empty itself; show the result instead
+    if (filterChoice && filterChoice !== choice) setFilterChoice("")
   }
 
   const finish = () => {
@@ -435,20 +477,141 @@ export function BringInBooksDialog({
         {step === "review" && (
           <>
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-              <div className="flex flex-wrap items-center gap-3">
-                <p className="mr-auto text-lg">
-                  <strong>{found.length}</strong> books found in your {SOURCE_LABEL[source]} file.
-                </p>
-                <button type="button" className="min-h-[2.75rem] rounded-lg border-2 border-gray-300 bg-white px-3 text-sm font-bold" onClick={() => setAll("owned", true)}>
-                  All others: Owned
-                </button>
-                <button type="button" className="min-h-[2.75rem] rounded-lg border-2 border-gray-300 bg-white px-3 text-sm font-bold" onClick={() => setAll("skip", true)}>
-                  All others: Skip
-                </button>
+              <p className="text-lg">
+                <strong>{found.length}</strong> books found in your {SOURCE_LABEL[source]} file.
+                {found.length > 20 && " Narrow the list, then set all the books shown at once."}
+              </p>
+
+              <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="flex flex-col gap-1 text-sm font-bold text-gray-800">
+                    Title or author
+                    <input
+                      type="search"
+                      value={filterText}
+                      onChange={(e) => {
+                        setFilterText(e.target.value)
+                        setShowCount(PAGE)
+                      }}
+                      placeholder="Search"
+                      className="min-h-[3rem] rounded-lg border-2 border-gray-300 bg-white px-3 text-base font-normal"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-sm font-bold text-gray-800">
+                    Author
+                    <select
+                      value={filterAuthor}
+                      onChange={(e) => {
+                        setFilterAuthor(e.target.value)
+                        setShowCount(PAGE)
+                      }}
+                      className="min-h-[3rem] rounded-lg border-2 border-gray-300 bg-white px-3 text-base font-normal"
+                    >
+                      <option value="">All authors ({allAuthors.length})</option>
+                      {allAuthors.map((a) => (
+                        <option key={a.author} value={authorKey(a.author)}>
+                          {a.author} ({a.count})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="flex flex-col gap-1 text-sm font-bold text-gray-800">
+                    <span id="bought-between">Bought between</span>
+                    <div className="flex items-center gap-2" role="group" aria-labelledby="bought-between">
+                      <select
+                        aria-label="From year"
+                        value={fromYear}
+                        onChange={(e) => {
+                          setFromYear(e.target.value)
+                          setShowCount(PAGE)
+                        }}
+                        className="min-h-[3rem] min-w-0 flex-1 rounded-lg border-2 border-gray-300 bg-white px-2 text-base font-normal"
+                      >
+                        <option value="">Any</option>
+                        {years.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="font-normal">and</span>
+                      <select
+                        aria-label="To year"
+                        value={toYear}
+                        onChange={(e) => {
+                          setToYear(e.target.value)
+                          setShowCount(PAGE)
+                        }}
+                        className="min-h-[3rem] min-w-0 flex-1 rounded-lg border-2 border-gray-300 bg-white px-2 text-base font-normal"
+                      >
+                        <option value="">Any</option>
+                        {years.map((y) => (
+                          <option key={y} value={y}>
+                            {y}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <label className="flex flex-col gap-1 text-sm font-bold text-gray-800">
+                    Showing
+                    <select
+                      value={filterChoice}
+                      onChange={(e) => {
+                        setFilterChoice(e.target.value as "" | ReviewChoice)
+                        setShowCount(PAGE)
+                      }}
+                      className="min-h-[3rem] rounded-lg border-2 border-gray-300 bg-white px-3 text-base font-normal"
+                    >
+                      <option value="">Every choice</option>
+                      <option value="read">Only Read</option>
+                      <option value="owned">Only Owned</option>
+                      <option value="skip">Only Skip</option>
+                    </select>
+                  </label>
+                </div>
+                {(fromYear || toYear) && undated > 0 && (
+                  <p className="text-sm text-gray-700">{undated} books have no purchase date in the file, so they are left out of this list.</p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mr-1 text-base">
+                    {filtering ? (
+                      <>
+                        <strong>{visible.length}</strong> of {found.length} shown. Set these {visible.length} to:
+                      </>
+                    ) : (
+                      <>Set all {found.length} to:</>
+                    )}
+                  </span>
+                  {(
+                    [
+                      ["read", "Read"],
+                      ["owned", "Owned"],
+                      ["skip", "Skip"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      disabled={visible.length === 0}
+                      onClick={() => setShown(value)}
+                      className="min-h-[2.75rem] rounded-lg border-2 border-gray-300 bg-white px-4 text-base font-bold disabled:opacity-50"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                  {filtering && (
+                    <button type="button" onClick={clearFilters} className="ml-auto min-h-[2.75rem] px-2 text-base font-bold underline">
+                      Clear filters
+                    </button>
+                  )}
+                </div>
               </div>
 
+              {visible.length === 0 && <p className="text-base text-gray-700">No books match these filters.</p>}
+
               <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
-                {found.map((b) => {
+                {visible.slice(0, showCount).map((b) => {
                   const choice = choices.get(b.key) || "skip"
                   const onShelf = !!b.author && shelfIndex.has(shelfKey(b))
                   return (
@@ -492,6 +655,15 @@ export function BringInBooksDialog({
                   )
                 })}
               </ul>
+              {visible.length > showCount && (
+                <button
+                  type="button"
+                  onClick={() => setShowCount((n) => n + PAGE)}
+                  className="min-h-[3.25rem] w-full rounded-xl border-2 border-gray-300 bg-white text-base font-bold"
+                >
+                  Show {Math.min(PAGE, visible.length - showCount)} more ({visible.length - showCount} not shown yet)
+                </button>
+              )}
 
               {authorsToSuggest.length > 0 && (
                 <fieldset className="space-y-3">
