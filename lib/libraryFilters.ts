@@ -1,4 +1,5 @@
 export type LibraryBookLike = {
+  id?: string
   title?: string
   author?: string
   authors?: string[]
@@ -530,6 +531,14 @@ function isNonfictionOnly(book: LibraryBookLike): boolean {
   return categories.every((c) => NONFICTION_CATEGORIES.some((name) => c.toLowerCase().startsWith(name)))
 }
 
+// Open Library subjects are free text ("Cats", "Sailing", "Fiction, general"),
+// so there a list with subjects but none about fiction is enough
+function isOpenLibraryNonfiction(book: LibraryBookLike): boolean {
+  if (!asText(book.id).startsWith("OL")) return false
+  const categories = Array.isArray(book.categories) ? book.categories : []
+  return categories.length > 0 && !categories.some((c) => FICTION_CATEGORY.test(c))
+}
+
 function bookYear(book: LibraryBookLike): number {
   const year = parseInt(asText(book.publishedDate), 10)
   return Number.isNaN(year) ? Number.NaN : year
@@ -570,7 +579,7 @@ export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[]): T[]
           fictionTitles.some((t) => text.includes(t))
         )
       }
-      for (const book of group) if (isNonfictionOnly(book) && !ownNonfiction(book)) dropped.add(book)
+      for (const book of group) if ((isNonfictionOnly(book) || isOpenLibraryNonfiction(book)) && !ownNonfiction(book)) dropped.add(book)
     }
 
     const described = group.filter((b) => asText(b.description).trim().length > 0)

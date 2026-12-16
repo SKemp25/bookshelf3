@@ -279,6 +279,18 @@ describe("odd results seen on the shelf (Dec 2026)", () => {
     assert.equal(dropNamesakeOutliers(patchett).length, 5)
   })
 
+  it("uses Open Library's free-text subjects too", () => {
+    const ol = (title: string, subjects: string[]) => b(title, "Louise Kennedy", { id: `OL/works/${title}`, categories: subjects })
+    const books = [
+      ol("Trespasses", ["Fiction", "Northern Ireland, fiction"]),
+      ol("Stations", ["Fiction"]),
+      ol("The End of the World Is a Cul de Sac", ["Short stories", "Ireland"]),
+      ol("Bailey Boat Cat", ["Cats", "Sailing"]),
+      ol("Effective groupwork", ["Group work in education"]),
+    ]
+    assert.deepEqual(dropNamesakeOutliers(books).map((x) => x.title), ["Trespasses", "Stations", "The End of the World Is a Cul de Sac"])
+  })
+
   it("leaves authors with only a few books alone", () => {
     const few = [b("A Novel", "Jo Smith"), b("Cat Care", "Jo Smith", { categories: ["Pets"] })]
     assert.equal(dropNamesakeOutliers(few).length, 2)

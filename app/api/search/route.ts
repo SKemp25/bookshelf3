@@ -470,6 +470,11 @@ export async function GET(request: NextRequest) {
       olUrl.searchParams.set("q", q)
     }
     olUrl.searchParams.set("language", "eng")
+    // Subjects let the namesake check tell a novelist from a same-name cat-book author
+    olUrl.searchParams.set(
+      "fields",
+      "key,title,subtitle,author_name,first_publish_year,cover_i,cover_edition_key,isbn,publisher,language,subject,edition_key",
+    )
 
     const resp = await fetch(olUrl.toString(), { ...CACHE_A_DAY, signal: AbortSignal.timeout(10000) })
     if (!resp.ok) {
