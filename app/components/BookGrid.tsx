@@ -65,6 +65,7 @@ interface BookGridProps {
   readDates?: Map<string, ReadDate> // When each book was read
   canEditDetails?: boolean // Whether the "When did you finish it?" box is available
   onEditNote?: (bookId: string, title: string, author: string) => void
+  ownedOn?: Map<string, string> // Books brought in from Audible or Kindle: bookId → "Audible"
 }
 
 export default function BookGrid({
@@ -97,6 +98,7 @@ export default function BookGrid({
   readDates = new Map(),
   canEditDetails = false,
   onEditNote,
+  ownedOn = new Map(),
 }: BookGridProps) {
   const showCovers = memoryAids.includes("Show book covers")
   const newLook = isFeatureOn("newLook")
@@ -700,6 +702,7 @@ export default function BookGrid({
                 </span>
               )}
               {status === "pass" && <span className="nl-pill">Passed</span>}
+              {ownedOn.get(bookId) && <span className="nl-pill self-center">On {ownedOn.get(bookId)}</span>}
             </div>
             {status === "read" && note && showNotesOnCards && (
               <button

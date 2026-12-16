@@ -46,6 +46,11 @@ export const features = {
   // description and shop links folded under "About this book"
   compactCards: false,
   ipadSideBySide: false,
+
+  // Bring in my books from Audible and Kindle files (lib/importBooks.ts).
+  // Off = only devices opened with the private invite link see it
+  // (see lib/importAccess.ts). On = every reader sees it in Settings.
+  bringInBooks: false,
 }
 
 export type FeatureName = keyof typeof features

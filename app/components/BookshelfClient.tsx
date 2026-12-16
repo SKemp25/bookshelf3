@@ -33,6 +33,9 @@ import { saveUserAuthors } from "@/lib/database"
 import { deduplicateBooks, isAllowedLibraryBook, isSpecialEdition, normalizeTitleForGrouping, remapMergedBookIds } from "@/lib/utils"
 import { fetchAuthorBooksWithCache } from "@/lib/apiCache"
 import DataExport from "./DataExport"
+import { BringInBooksDialog, BringInBooksSetting, type ImportResult } from "./BringInBooks"
+import { SOURCE_LABEL, authorKey, shelfId, titleKey, type ImportedBook } from "@/lib/importBooks"
+import { acceptInviteFromUrl, hasBringInBooksAccess, isReaderSwitchOn, setReaderSwitch } from "@/lib/importAccess"
 import { APIErrorBoundary, ComponentErrorBoundary } from "./ErrorBoundary"
 import { Card, CardContent } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
@@ -203,6 +206,11 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   const [dontWantBooks, setDontWantBooks] = useState<Set<string>>(new Set())
   const [bookRatings, setBookRatings] = useState<Map<string, "loved" | "liked" | "didnt-like">>(new Map())
   const [bookNotes, setBookNotes] = useState<Map<string, string>>(new Map())
+  // Books brought in from Audible or Kindle files (lib/importBooks.ts)
+  const [importedBooks, setImportedBooks] = useState<ImportedBook[]>([])
+  const [showBringInBooks, setShowBringInBooks] = useState(false)
+  const [bringInAccess, setBringInAccess] = useState(false)
+  const [bringInOn, setBringInOn] = useState(false)
   const [readDates, setReadDates] = useState<Map<string, ReadDate>>(new Map())
   const [detailsTarget, setDetailsTarget] = useState<DetailsTarget | null>(null)
   const { mode: usageMode } = useUsageMode()
@@ -751,6 +759,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
         const userDataKey = `bookshelf_data_${currentUser}`
         const savedData = localStorage.getItem(userDataKey)
         const isNewUser = !savedData || savedData === "{}"
+        setImportedBooks([])
         
         if (savedData) {
           const parsedData = JSON.parse(savedData)
@@ -776,6 +785,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
             return d ? [[k, d] as [string, ReadDate]] : []
           })))
           setBookNotes(new Map(Object.entries(parsedData.bookNotes || {}).filter(([, v]) => typeof v === "string") as [string, string][]))
+          setImportedBooks(Array.isArray(parsedData.importedBooks) ? parsedData.importedBooks : [])
           
           const endTime = performance.now()
           const duration = endTime - startTime
@@ -814,6 +824,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
       dontWantBooks: Array.from(dontWantBooks),
       bookRatings: Object.fromEntries(bookRatings),
       bookNotes: Object.fromEntries(bookNotes),
+      importedBooks,
       readDates: Object.fromEntries(readDates),
       user: userState,
       platforms,
@@ -830,6 +841,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     dontWantBooks,
     bookRatings,
     bookNotes,
+    importedBooks,
     readDates,
     userState,
     platforms,
@@ -876,6 +888,75 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     },
     [currentUser],
   )
+
+  // "Bring in my books": the owner's switch (feature switch or invite link) and the reader's own switch
+  useEffect(() => {
+    acceptInviteFromUrl()
+    setBringInAccess(hasBringInBooksAccess())
+  }, [])
+  useEffect(() => {
+    setBringInOn(isReaderSwitchOn(currentUser))
+  }, [currentUser])
+
+  const toggleBringIn = (on: boolean) => {
+    setReaderSwitch(currentUser, on)
+    setBringInOn(on)
+  }
+
+  const followAuthorsFromImport = async (names: string[]) => {
+    const existing = new Set(authors.map((a) => normalizeAuthorName(a).toLowerCase()))
+    const fresh = Array.from(new Set(names.map((n) => normalizeAuthorName(n)).filter((n) => n && !existing.has(n.toLowerCase()))))
+    if (fresh.length === 0) return
+    const getLastName = (name: string) => name.trim().split(" ").pop()?.toLowerCase() || ""
+    const updated = [...authors, ...fresh].sort((a, b) => getLastName(a).localeCompare(getLastName(b)))
+    setAuthors(updated)
+    if (currentUser) {
+      try {
+        localStorage.setItem(`authors_${currentUser}`, JSON.stringify(updated))
+      } catch {}
+      saveUserAuthors(currentUser, updated).catch((error) => console.error("Error saving authors to database:", error))
+    }
+    for (let i = 0; i < fresh.length; i++) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, 1500))
+      try {
+        const found = await fetchAuthorBooksWithCache(fresh[i])
+        if (found && found.length > 0) onBooksFound(found)
+      } catch (error) {
+        console.error(`Error fetching books for ${fresh[i]}:`, error)
+      }
+    }
+  }
+
+  const handleImport = (result: ImportResult) => {
+    const now = new Date().toISOString()
+    const byId = new Map(importedBooks.map((b) => [b.id, b]))
+    const markRead: string[] = []
+    for (const b of result.books) {
+      const id = shelfId(b.title, b.author)
+      if (!byId.has(id)) {
+        byId.set(id, { id, title: b.title, author: b.author, source: b.source, acquired: b.acquired, importedAt: now })
+      }
+      if (b.read) markRead.push(shelfIdByKey.get(`${titleKey(b.title)}|${authorKey(b.author)}`) || id)
+    }
+    setImportedBooks(Array.from(byId.values()))
+    if (markRead.length > 0) {
+      setReadBooks((prev) => new Set([...prev, ...markRead]))
+      setWantToReadBooks((prev) => {
+        const next = new Set(prev)
+        markRead.forEach((id) => next.delete(id))
+        return next
+      })
+    }
+    setFooterView(null)
+    followAuthorsFromImport(result.follow)
+  }
+
+  const removeImportedBooks = () => {
+    // Read marks stay on books that are on the shelf anyway; the imported-only ones go with their cards
+    const importOnly = new Set(importedOnlyBooks.map((b) => `${b.title}-${b.author}`))
+    setReadBooks((prev) => new Set([...prev].filter((id) => !importOnly.has(id))))
+    setImportedBooks([])
+  }
 
   const openWelcomeBook = () => {
     setShowSettingsDialog(false)
@@ -954,15 +1035,64 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     return true
   }
 
+  // Books brought in from Audible or Kindle. One already on the shelf gets an
+  // "On Kindle" label; the rest become cards of their own, whether or not
+  // their author is followed.
+  const { importedOnlyBooks, ownedOn, shelfIdByKey } = useMemo(() => {
+    const shelfIdByKey = new Map<string, string>()
+    for (const b of books || []) {
+      const author = getBookAuthor(b)
+      shelfIdByKey.set(`${titleKey(b.title || "")}|${authorKey(author)}`, `${b.title}-${author}`)
+    }
+    const ownedOn = new Map<string, string>()
+    const importedOnlyBooks: Book[] = []
+    for (const ib of importedBooks) {
+      const label = SOURCE_LABEL[ib.source] || "Kindle"
+      const match = shelfIdByKey.get(`${titleKey(ib.title)}|${authorKey(ib.author)}`)
+      if (match) {
+        ownedOn.set(match, label)
+        continue
+      }
+      ownedOn.set(ib.id, label)
+      importedOnlyBooks.push({
+        id: `imported-${ib.id}`,
+        title: ib.title,
+        author: ib.author,
+        authors: [ib.author],
+        publishedDate: "",
+        importSource: ib.source,
+      } as Book)
+    }
+    return { importedOnlyBooks, ownedOn, shelfIdByKey }
+  }, [books, importedBooks])
+
+  const shelfBooksForImport = useMemo(
+    () => (books || []).map((b) => ({ title: b.title, author: getBookAuthor(b) })),
+    [books],
+  )
+
+  // When a followed author's books arrive, an imported book marked read hands
+  // its read mark to the matching shelf card
+  useEffect(() => {
+    const carry: string[] = []
+    for (const ib of importedBooks) {
+      const match = shelfIdByKey.get(`${titleKey(ib.title)}|${authorKey(ib.author)}`)
+      if (match && readBooks.has(ib.id) && !readBooks.has(match)) carry.push(match)
+    }
+    if (carry.length > 0) setReadBooks((prev) => new Set([...prev, ...carry]))
+  }, [shelfIdByKey, importedBooks, readBooks])
+
   const filteredAndLimitedBooks = useMemo(() => {
     try {
       const startTime = performance.now()
-      const base = (books || []).filter((book) => {
+      const base = [...(books || []), ...importedOnlyBooks].filter((book) => {
     // Create bookId once at the start of the filter function
     const bookId = `${book.title}-${getBookAuthor(book)}`
+    // Brought in from Audible or Kindle: the reader chose it, so the shelf rules below don't hide it
+    const isImported = Boolean((book as any).importSource)
     
     // Hide anything that's not the full publication (Storycuts, excerpts, samples, etc.)
-    if (isSpecialEdition(book)) {
+    if (!isImported && isSpecialEdition(book)) {
       return false
     }
 
@@ -977,12 +1107,12 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     }
 
     // Library rule: English-language original editions only (no reissues or summaries).
-    if (!isAllowedLibraryBook(book)) {
+    if (!isImported && !isAllowedLibraryBook(book)) {
       return false
     }
 
     // Age range filtering: Only filter for 0-12 and 13-17, 18+ shows all books
-    if (userState.ageRange && !matchesAgeRange(book, userState.ageRange)) {
+    if (!isImported && userState.ageRange && !matchesAgeRange(book, userState.ageRange)) {
       return false
     }
 
@@ -996,7 +1126,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
       const normalizedMatch = normalizedAuthor.toLowerCase() === normalizedBookAuthor.toLowerCase()
       return directMatch || normalizedMatch
     })
-    if (!authorMatches) {
+    if (!authorMatches && !isImported) {
       if (process.env.NODE_ENV === 'development') {
         console.log(`🚫 Book "${book.title}" by "${bookAuthor}" (normalized: "${normalizedBookAuthor}") filtered out - not in authors list:`, authors)
       }
@@ -1246,7 +1376,10 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   })
 
     // Apply deduplication to ensure only original published versions are shown
-    const deduplicatedBase = deduplicateBooks(base, userState.country || "US")
+    const deduplicatedBase = [
+      ...deduplicateBooks(base.filter((b) => !(b as any).importSource), userState.country || "US"),
+      ...base.filter((b) => (b as any).importSource),
+    ]
 
     const showN = userState.settings?.showLastNBooks
     if (showN && showN !== "all") {
@@ -1272,6 +1405,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     }
   }, [
     books,
+    importedOnlyBooks,
     searchQuery,
     userState.preferredLanguages,
     userState.ageRange,
@@ -1794,6 +1928,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
 
               <div data-tour="books" data-onboarding="book-actions">
                 <BookGrid
+                ownedOn={ownedOn}
                 bookNotes={bookNotes}
                 readDates={readDates}
                 canEditDetails={canAskDetails}
@@ -3052,6 +3187,20 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
               {/* Reopen the welcome guide; kept at the top so it is easy to find */}
               {welcomeBookOn && <ShowMeAroundButton onClick={openWelcomeBook} />}
 
+              {/* Bring in my books from Audible and Kindle (only where the owner has switched it on) */}
+              {bringInAccess && isLoggedIn && (
+                <BringInBooksSetting
+                  on={bringInOn}
+                  onToggle={toggleBringIn}
+                  onOpen={() => {
+                    setShowSettingsDialog(false)
+                    setShowBringInBooks(true)
+                  }}
+                  importedCount={importedBooks.length}
+                  onRemoveAll={removeImportedBooks}
+                />
+              )}
+
               {/* Account Information - Collapsible */}
               <div className="space-y-2">
                 <button
@@ -3617,6 +3766,17 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
             onAuthDialogChange={setShowAuthDialog}
           />
         </div>
+      )}
+
+      {bringInAccess && (
+        <BringInBooksDialog
+          open={showBringInBooks}
+          onOpenChange={setShowBringInBooks}
+          shelfBooks={shelfBooksForImport}
+          readIds={readBooks}
+          followedAuthors={authors}
+          onImport={handleImport}
+        />
       )}
 
       {/* Page-turning welcome guide (first login, and Settings > Show me around) */}
