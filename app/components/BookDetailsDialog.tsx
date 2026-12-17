@@ -34,13 +34,15 @@ interface BookDetailsDialogProps {
   showNote: boolean
   onSave: (bookId: string, details: BookDetails) => void
   onClose: () => void
+  /** Takes the book off the Read list (for a mis-tap or a wrong import). */
+  onMarkNotRead?: (target: DetailsTarget) => void
 }
 
 // Selected state comes from aria-checked via .theme-choice in globals.css.
 const pill = "theme-choice min-h-[2.75rem] rounded-xl border-2 px-3 py-2 text-left text-base font-semibold text-gray-900"
 
 /** "When did you finish it?", how it was, and an optional short note. Opens when a book is marked as read. */
-export default function BookDetailsDialog({ target, existing, showNote, onSave, onClose }: BookDetailsDialogProps) {
+export default function BookDetailsDialog({ target, existing, showNote, onSave, onClose, onMarkNotRead }: BookDetailsDialogProps) {
   const now = new Date()
   const [choice, setChoice] = useState<ReadDateChoice | null>(null)
   const [month, setMonth] = useState<number | undefined>()
@@ -160,7 +162,19 @@ export default function BookDetailsDialog({ target, existing, showNote, onSave, 
           </div>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+          {onMarkNotRead && target && (
+            <button
+              type="button"
+              onClick={() => {
+                onMarkNotRead(target)
+                onClose()
+              }}
+              className="tap-target mr-auto min-h-[2.75rem] text-base font-semibold text-gray-700 underline underline-offset-4 hover:text-gray-900"
+            >
+              {target.reason === "finished" ? "Undo" : "Mark as not read"}
+            </button>
+          )}
           <Button variant="ghost" className="tap-target text-base font-bold text-gray-700" onClick={onClose}>
             {target?.reason === "finished" ? "Skip for now" : "Cancel"}
           </Button>

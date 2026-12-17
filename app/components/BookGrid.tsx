@@ -755,7 +755,8 @@ export default function BookGrid({
                   </button>
                 ))}
               </div>
-              {onUnmarkAsRead && (
+              {/* "Mark as not read" lives in the box behind the Read chip; only show it here when that box is off */}
+              {onUnmarkAsRead && !canEditDetails && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -766,7 +767,7 @@ export default function BookGrid({
                   className="flex min-h-[2.75rem] items-center gap-1.5 text-sm font-bold nl-soft hover:underline"
                 >
                   <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  Not read after all
+                  Mark as not read
                 </button>
               )}
             </div>
@@ -1087,7 +1088,7 @@ export default function BookGrid({
                 onClick={() => handleUnmarkAsRead(bookId, book.title, bookAuthor)}
                 className="flex min-h-[2.75rem] items-center gap-1 text-sm text-gray-600 underline"
               >
-                <RotateCcw className="h-4 w-4" /> Not read after all
+                <RotateCcw className="h-4 w-4" /> Mark as not read
               </button>
             )}
           </div>
