@@ -65,7 +65,7 @@ export function seriesKey(name: string): string {
   return name
     .toLowerCase()
     .replace(/^(the|a)\s+/, "")
-    .replace(/\b(series|novels?|books?|trilogy|quartet|saga|sequence|mysteries|mystery)\b/g, "")
+    .replace(/\b(series|novels?|books?|trilogy|quartet|saga|sequence|mysteries|mystery|thrillers?)\b/g, "")
     .replace(/[^a-z0-9]+/g, "")
 }
 
@@ -148,6 +148,10 @@ const DESCRIPTION_HINT = new RegExp(
 const BRACKET_HINT = /\(\s*(?:an?\s+)?([^()#,\d]+?)\s*(?:,\s*|\s+)(?:#|book\s*|no\.?\s*|vol(?:ume)?\.?\s*)?(\d{1,2})\s*\)/i
 // Subtitle "Cormoran Strike Book 8"
 const SUBTITLE_HINT = /^(?:an?\s+)?(.+?)\s+(?:book|novel|mystery|thriller|#)\s*(\d{1,2})$/i
+// Subtitle "A Slough House Novel", "A Cormoran Strike Novel" (series, no number)
+const SUBTITLE_NAME_HINT = /^an?\s+(.+?)\s+(?:novel|mystery|thriller)$/i
+// Blurb "the new novel in the Slough House series" (series, no number)
+const DESCRIPTION_NAME_HINT = /\b(?:new|latest|next|newest)\s+(?:novel|book|installment|instalment|thriller|mystery)\s+in\s+(?:the\s+)?(?:(?:bestselling|acclaimed|award-winning|beloved|much-loved|hit)\s+)*([A-Z][\w'’.-]*(?:\s+(?:of|the|and|[A-Z][\w'’.-]*)){0,4}?)\s+(?:series|novels|mysteries|books|saga)\b/
 
 function ordinalValue(word: string): number | null {
   const w = word.toLowerCase()
@@ -167,19 +171,35 @@ export function seriesHint(book: { title?: string; subtitle?: string; descriptio
   if (bracket && !/^(a|the)?\s*novel$/i.test(bracket[1].trim())) return { name: bracket[1].trim(), position: toPosition(bracket[2]) }
   const sub = subtitle.match(SUBTITLE_HINT)
   if (sub) return { name: sub[1].trim(), position: toPosition(sub[2]) }
-  const desc = (book.description ?? "").slice(0, 600).match(DESCRIPTION_HINT)
+  // Blurbs often advertise another book ("Pre-order Clown Town, the ninth novel in the series"):
+  // leave out sentences like that, and the author's name before the series name
+  const blurb = (book.description ?? "")
+    .slice(0, 800)
+    .split(/(?<=[.!?*])\s+|\n+/)
+    .filter((sentence) => !/pre-?order|coming soon|also available|don'?t miss|look out for|out now|available now/i.test(sentence))
+    .join(" ")
+    .replace(/\b[A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)*['’]s\s+(?=[A-Z])/g, "")
+  const desc = blurb.match(DESCRIPTION_HINT)
   if (desc) return { name: desc[2].trim(), position: ordinalValue(desc[1]) }
+  const named = subtitle.match(SUBTITLE_NAME_HINT)
+  if (named && !/^(new|great|major|gripping|thrilling|literary|historical|debut|stunning|novel)\b/i.test(named[1])) return { name: named[1].trim(), position: null }
+  const descNamed = blurb.match(DESCRIPTION_NAME_HINT)
+  if (descNamed) return { name: descNamed[1].trim(), position: null }
   return null
 }
 
 /** Series hints from an author's Google Books results, as series lists. */
 export function parseHints(items: { title?: string; subtitle?: string; description?: string; publishedDate?: string }[]): SeriesList[] {
-  const lists: SeriesList[] = []
+  // A title or subtitle ("Slough House Thriller 9") is surer than a blurb, so it goes first and its number wins
+  const fromTitles: SeriesList[] = []
+  const fromBlurbs: SeriesList[] = []
   for (const item of items) {
-    const hint = item.title ? seriesHint(item) : null
-    if (hint) lists.push({ name: hint.name, books: [{ title: String(item.title), position: hint.position, date: String(item.publishedDate ?? "") }] })
+    if (!item.title) continue
+    const titleOnly = seriesHint({ title: item.title, subtitle: item.subtitle })
+    const hint = titleOnly ?? seriesHint(item)
+    if (hint) (titleOnly ? fromTitles : fromBlurbs).push({ name: hint.name, books: [{ title: String(item.title), position: hint.position, date: String(item.publishedDate ?? "") }] })
   }
-  return mergeSeries(lists)
+  return mergeSeries([...fromTitles, ...fromBlurbs])
 }
 
 /**

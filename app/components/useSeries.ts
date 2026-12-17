@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { buildSeriesIndex, foldSameSeries, mergeSeries, parseHints, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
 
-const CACHE_PREFIX = "bookshelf_series_v3_"
+const CACHE_PREFIX = "bookshelf_series_v4_"
 const CACHE_DAYS = 7
 
 type Cached = { at: number; series: SeriesList[] }
@@ -60,7 +60,7 @@ export function useSeries(
       while (!cancelled && queue.length > 0) {
         const name = queue.shift()!
         try {
-          const resp = await fetch(`/api/series?author=${encodeURIComponent(name)}`)
+          const resp = await fetch(`/api/series?author=${encodeURIComponent(name)}&v=4`)
           if (!resp.ok) continue
           const data = await resp.json()
           const series: SeriesList[] = Array.isArray(data?.series) ? data.series : []

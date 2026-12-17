@@ -131,6 +131,19 @@ describe("series", () => {
     )
     assert.equal(seriesHint({ title: "North Woods", subtitle: "A Novel", description: "A story about memory, told with quiet precision." }), null)
     assert.equal(seriesHint({ title: "Ghost Road", subtitle: "Booker Prize Winner (A Novel)" }), null)
+    assert.deepEqual(seriesHint({ title: "Clown Town", subtitle: "A Slough House Novel" }), { name: "Slough House", position: null })
+    assert.deepEqual(seriesHint({ title: "Clown Town", description: "Lamb is back in the new novel in the Slough House series, now on Apple TV" }), { name: "Slough House", position: null })
+    assert.equal(seriesHint({ title: "Wolf Hall", subtitle: "A Novel" }), null)
+    assert.deepEqual(
+      seriesHint({ title: "Clown Town", subtitle: "The bestselling thrillers that inspired the hit Apple TV+ show Slow Horses (Slough House Thriller 9)" }),
+      { name: "Slough House Thriller", position: 9 },
+    )
+    assert.equal(
+      seriesHint({ title: "Bad Actors", description: "*Pre-order Clown Town, the ninth novel in Mick Herron's Slough House series, now*\n\nTHE INSTANT #1 SUNDAY TIMES BESTSELLER" }),
+      null,
+    )
+    assert.deepEqual(seriesHint({ title: "X", description: "The fourth book in Mick Herron's Slough House series." }), { name: "Slough House", position: 4 })
+    assert.equal(seriesHint({ title: "X", subtitle: "A Gripping Thriller" }), null)
   })
 
   it("joins a blurb's short series name with the database's full one", () => {
@@ -139,5 +152,8 @@ describe("series", () => {
     )
     assert.equal(lists.length, 1)
     assert.equal(lists[0].name, "Slough House")
+    const withClown = mergeSeries(parseWikidata(wikidata), parseHints([{ title: "Clown Town", subtitle: "(Slough House Thriller 9)", publishedDate: "2025" }]))
+    assert.equal(withClown.length, 1)
+    assert.equal(withClown[0].books.find((b) => b.title === "Clown Town")?.position, 9)
   })
 })

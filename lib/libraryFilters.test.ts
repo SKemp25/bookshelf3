@@ -338,6 +338,11 @@ describe("tidying book text", () => {
     assert.equal(decodeEntities("&bogus; stays"), "&bogus; stays")
   })
 
+  it("hides numbered box sets", () => {
+    assert.equal(isAllowedLibraryBook({ title: "The Slough House Thrillers Books 1-3", author: "Mick Herron", authors: ["Mick Herron"], language: "en", description: "x" } as any), false)
+    assert.equal(isAllowedLibraryBook({ title: "Slow Horses", author: "Mick Herron", authors: ["Mick Herron"], language: "en", description: "x" } as any), true)
+  })
+
   it("hides transliterated foreign titles with no description", () => {
     assert.equal(looksNonEnglish({ title: "Qadhaya Ghamidha", description: "" } as any), true)
     assert.equal(looksNonEnglish({ title: "The Iraq Story", description: "" } as any), false)
