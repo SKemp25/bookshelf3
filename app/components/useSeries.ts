@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { addCompanions, buildSeriesIndex, foldSameSeries, mergeSeries, parseCompanions, parseHints, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
+import { addCompanions, buildSeriesIndex, dropSubsetSeries, foldSameSeries, mergeSeries, parseCompanions, parseHints, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
+import { knownSeriesFor } from "@/lib/knownSeries"
 
 const CACHE_PREFIX = "bookshelf_series_v5_"
 const CACHE_DAYS = 7
@@ -86,8 +87,11 @@ export function useSeries(
     for (const [author, list] of byAuthorBooks) {
       const hints = parseHints(list).map((l) => ({ ...l, sources: 0 }))
       const pairs = parseCompanions(list).map((l) => ({ ...l, sources: 0 }))
-      if (hints.length > 0 || pairs.length > 0) {
-        withShelfHints.set(author, addCompanions(foldSameSeries(mergeSeries(byAuthor.get(author) ?? [], hints)), pairs))
+      // Built-in lists go first, so their names and numbers win
+      const known = knownSeriesFor(author)
+      if (hints.length > 0 || pairs.length > 0 || known.length > 0) {
+        const merged = foldSameSeries(mergeSeries(known, byAuthor.get(author) ?? [], hints))
+        withShelfHints.set(author, dropSubsetSeries(addCompanions(merged, pairs)))
       }
     }
     return buildSeriesIndex(books, withShelfHints, fixes)

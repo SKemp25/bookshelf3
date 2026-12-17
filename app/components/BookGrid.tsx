@@ -695,8 +695,9 @@ export default function BookGrid({
                 aria-label={`${series.name}${seriesPosition ? `, ${seriesPosition}` : ""}. See the whole series.`}
               >
                 <span className="nl-pill nl-series-pill">
-                  {series.name}
-                  {seriesPosition && <span className="whitespace-nowrap font-normal nl-soft"> · {seriesPosition}</span>}
+                  {/* Name and position each stay whole; if both don't fit, the position drops to a second line */}
+                  <span className="inline-block">{series.name}</span>
+                  {seriesPosition && <span className="inline-block whitespace-nowrap font-normal nl-soft">&nbsp;· {seriesPosition}</span>}
                 </span>
               </button>
             )}

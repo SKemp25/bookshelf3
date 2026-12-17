@@ -252,6 +252,20 @@ export function addCompanions(lists: SeriesList[], companions: SeriesList[]): Se
   return extra.length ? mergeSeries(lists, extra) : lists
 }
 
+/** Drops a list whose books all sit in an earlier list (a guessed pair inside a known trilogy). */
+export function dropSubsetSeries(lists: SeriesList[]): SeriesList[] {
+  const kept: SeriesList[] = []
+  for (const list of lists) {
+    const keys = list.books.map((b) => titleKey(b.title))
+    const inside = kept.some((other) => {
+      const otherKeys = new Set(other.books.map((b) => titleKey(b.title)))
+      return keys.every((k) => otherKeys.has(k))
+    })
+    if (!inside) kept.push(list)
+  }
+  return kept
+}
+
 /**
  * The same series under two names ("Strike" from a blurb, "Cormoran Strike" from a database):
  * when one name ends or starts the other and they share a book, keep the longer list's name.

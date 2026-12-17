@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it, test } from "node:test"
 import {
+  dropSubsetSeries,
   addCompanions,
   parseCompanions,
   buildSeriesIndex,
@@ -16,6 +17,7 @@ import {
   titleKey,
   type SeriesList,
 } from "./series.ts"
+import { knownSeriesFor } from "./knownSeries.ts"
 
 const today = new Date("2026-12-17")
 const herron = (title: string, publishedDate: string) => ({ title, author: "Mick Herron", publishedDate })
@@ -181,4 +183,23 @@ test("companion pairs give way to a real series", () => {
   assert.equal(pair.length, 1)
   const out = addCompanions(real, pair)
   assert.deepEqual(out.map((l) => l.name), ["Jackson Brodie"])
+})
+
+test("built-in series fill what the databases miss (Pat Barker, Kate Atkinson)", () => {
+  const today = new Date("2026-12-17")
+  const pb = (title: string, publishedDate: string) => ({ title, author: "Pat Barker", publishedDate })
+  const shelf = [pb("Voyage Home", "2023"), pb("The silence of the girls", "2018"), pb("Noonday", "2015"), pb("Toby's room", "2012")]
+  const wikidataRegen = [{ name: "Regeneration Trilogy", books: [{ title: "Regeneration", position: null, date: "1991" }], sources: 1 }]
+  const lists = foldSameSeries(mergeSeries(knownSeriesFor("Pat Barker"), wikidataRegen))
+  const index = buildSeriesIndex(shelf, new Map([["Pat Barker", lists]]), new Map(), today)
+  assert.equal(index.get("Voyage Home-Pat Barker")!.name, "Women of Troy")
+  assert.equal(positionLabel(index.get("Voyage Home-Pat Barker")!), "Book 3 of 3")
+  assert.equal(positionLabel(index.get("The silence of the girls-Pat Barker")!), "Book 1 of 3")
+  assert.equal(index.get("Toby's room-Pat Barker")!.name, "Life Class")
+  assert.equal(positionLabel(index.get("Noonday-Pat Barker")!), "Book 3 of 3")
+  assert.equal(lists.filter((l) => l.name.startsWith("Regeneration")).length, 1)
+
+  const guessedPair = [{ name: "Life After Life", books: [{ title: "Life After Life", position: 1, date: "2013" }, { title: "A God in Ruins", position: 2, date: "2015" }], sources: 1 }]
+  const ka = dropSubsetSeries(foldSameSeries(mergeSeries(knownSeriesFor("Kate Atkinson"), guessedPair)))
+  assert.deepEqual(ka.map((l) => l.name), ["Todd Family"])
 })
