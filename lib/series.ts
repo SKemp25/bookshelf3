@@ -202,6 +202,56 @@ export function parseHints(items: { title?: string; subtitle?: string; descripti
   return mergeSeries([...fromTitles, ...fromBlurbs])
 }
 
+const COMPANION = /\b(?:companion|sequel|follow-up|follow-on)\s+(?:novel\s+|volume\s+|book\s+)?to\b/i
+
+/**
+ * Two-book pairs that no database calls a series ("A God in Ruins", the companion to
+ * "Life After Life"): a blurb that says "companion to" or "sequel to" one of the same
+ * author's other titles. The pair is named after the earlier book.
+ */
+export function parseCompanions(items: { title?: string; description?: string; publishedDate?: string }[]): SeriesList[] {
+  const titles = new Map<string, { title: string; date: string }>()
+  for (const item of items) {
+    if (!item.title || item.title.trim().length < 4) continue
+    const key = titleKey(item.title)
+    const date = String(item.publishedDate ?? "")
+    const known = titles.get(key)
+    if (!known || (date && (!known.date || yearOf(date) < yearOf(known.date)))) titles.set(key, { title: item.title.trim(), date })
+  }
+  const pairs: SeriesList[] = []
+  for (const item of items) {
+    if (!item.title || !item.description) continue
+    const match = item.description.match(COMPANION)
+    if (!match || match.index == null) continue
+    const after = item.description.slice(match.index + match[0].length, match.index + match[0].length + 120).toLowerCase()
+    const own = titleKey(item.title)
+    let best: { title: string; date: string; at: number } | null = null
+    for (const [key, other] of titles) {
+      if (key === own) continue
+      const at = after.indexOf(other.title.toLowerCase())
+      if (at >= 0 && (!best || at < best.at)) best = { ...other, at }
+    }
+    if (!best) continue
+    const mine = titles.get(own) ?? { title: item.title.trim(), date: String(item.publishedDate ?? "") }
+    const [first, second] = dateValue(best.date) <= dateValue(mine.date) ? [best, mine] : [mine, best]
+    pairs.push({
+      name: first.title,
+      books: [
+        { title: first.title, position: 1, date: first.date },
+        { title: second.title, position: 2, date: second.date },
+      ],
+    })
+  }
+  return mergeSeries(pairs)
+}
+
+/** Adds companion pairs, unless one of their books already sits in a real series. */
+export function addCompanions(lists: SeriesList[], companions: SeriesList[]): SeriesList[] {
+  const taken = new Set(lists.flatMap((l) => l.books.map((b) => titleKey(b.title))))
+  const extra = companions.filter((c) => !c.books.some((b) => taken.has(titleKey(b.title))))
+  return extra.length ? mergeSeries(lists, extra) : lists
+}
+
 /**
  * The same series under two names ("Strike" from a blurb, "Cormoran Strike" from a database):
  * when one name ends or starts the other and they share a book, keep the longer list's name.

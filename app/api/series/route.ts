@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { foldSameSeries, mergeSeries, parseGoogle, parseHints, parseOpenLibrary, parseWikidata, type SeriesList } from "@/lib/series"
+import { addCompanions, foldSameSeries, mergeSeries, parseGoogle, parseCompanions, parseHints, parseOpenLibrary, parseWikidata, type SeriesList } from "@/lib/series"
 
 // The three lookups run side by side; each has its own time limit
 export const maxDuration = 30
@@ -59,7 +59,8 @@ async function googleJson(url: URL): Promise<any | null> {
  * and many more say it in their subtitle or blurb ("Cormoran Strike Book 8",
  * "the third installment in the Women of Troy series").
  */
-async function fromGoogle(author: string): Promise<SeriesList[]> {
+// Companion pairs found in the last Google lookup, per author (kept apart so a real series wins)
+async function fromGoogle(author: string, companions: SeriesList[] = []): Promise<SeriesList[]> {
   const search = (orderBy: string) => {
     const url = new URL("https://www.googleapis.com/books/v1/volumes")
     url.searchParams.set("q", `inauthor:"${author}"`)
@@ -72,14 +73,14 @@ async function fromGoogle(author: string): Promise<SeriesList[]> {
   const items: any[] = [...(relevant?.items ?? []), ...(newest?.items ?? [])].filter((item: any) =>
     (item?.volumeInfo?.authors ?? []).some((n: string) => n.toLowerCase() === author.toLowerCase()),
   )
-  const hints = parseHints(
-    items.map((i) => ({
-      title: i?.volumeInfo?.title,
-      subtitle: i?.volumeInfo?.subtitle,
-      description: i?.volumeInfo?.description,
-      publishedDate: i?.volumeInfo?.publishedDate,
-    })),
-  )
+  const plain = items.map((i) => ({
+    title: i?.volumeInfo?.title,
+    subtitle: i?.volumeInfo?.subtitle,
+    description: i?.volumeInfo?.description,
+    publishedDate: i?.volumeInfo?.publishedDate,
+  }))
+  const hints = parseHints(plain)
+  companions.push(...parseCompanions(plain).map((list) => ({ ...list, sources: 1 })))
   const ids = [...new Set(items.map((i) => i?.volumeInfo?.seriesInfo?.volumeSeries?.[0]?.seriesId).filter(Boolean))] as string[]
   if (ids.length === 0) return hints
   const seriesUrl = new URL("https://www.googleapis.com/books/v1/series/get")
@@ -98,13 +99,14 @@ export async function GET(request: NextRequest) {
   if (!author || author.length > 120) {
     return NextResponse.json({ error: "Provide an author." }, { status: 400 })
   }
+  const companions: SeriesList[] = []
   const [wikidata, openLibrary, google] = await Promise.all([
     settle(fromWikidata(author)),
     settle(fromOpenLibrary(author)),
-    settle(fromGoogle(author)),
+    settle(fromGoogle(author, companions)),
   ])
   // Blurbs sometimes shorten a name ("the Strike series"), so join near-duplicates
-  const series = foldSameSeries(mergeSeries(wikidata, openLibrary, google))
+  const series = addCompanions(foldSameSeries(mergeSeries(wikidata, openLibrary, google)), companions)
   return NextResponse.json(
     { author, series },
     { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } },

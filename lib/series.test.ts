@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
+import { describe, it, test } from "node:test"
 import {
+  addCompanions,
+  parseCompanions,
   buildSeriesIndex,
   foldSameSeries,
   mergeSeries,
@@ -156,4 +158,27 @@ describe("series", () => {
     assert.equal(withClown.length, 1)
     assert.equal(withClown[0].books.find((b) => b.title === "Clown Town")?.position, 9)
   })
+})
+
+test("companion pairs: A God in Ruins follows Life After Life", () => {
+  const items = [
+    { title: "A God in Ruins", publishedDate: "2015-05-05", description: "The stunning companion to Kate Atkinson's #1 bestseller Life After Life, \"one of the best novels\"." },
+    { title: "Life After Life", publishedDate: "2013-04-02", description: "What if you had the chance to live your life again?" },
+    { title: "Our Noble Selves", publishedDate: "2026-09-15", description: "The #1 bestselling author of Life After Life returns." },
+  ]
+  const pairs = parseCompanions(items)
+  assert.equal(pairs.length, 1)
+  assert.equal(pairs[0].name, "Life After Life")
+  assert.deepEqual(pairs[0].books.map((b) => [b.title, b.position]), [["Life After Life", 1], ["A God in Ruins", 2]])
+})
+
+test("companion pairs give way to a real series", () => {
+  const real = [{ name: "Jackson Brodie", books: [{ title: "Case Histories", position: 1, date: "2004" }, { title: "One Good Turn", position: 2, date: "2006" }] }]
+  const pair = parseCompanions([
+    { title: "One Good Turn", publishedDate: "2006", description: "The sequel to Case Histories." },
+    { title: "Case Histories", publishedDate: "2004", description: "" },
+  ])
+  assert.equal(pair.length, 1)
+  const out = addCompanions(real, pair)
+  assert.deepEqual(out.map((l) => l.name), ["Jackson Brodie"])
 })
