@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
   buildSeriesIndex,
+  foldSameSeries,
   mergeSeries,
+  parseHints,
+  seriesHint,
   nextInSeries,
   parseGoogle,
   parseOpenLibrary,
@@ -113,5 +116,28 @@ describe("series", () => {
     assert.equal(nextInSeries(series, (id) => id === "Slow Horses-Mick Herron")?.title, "Dead Lions")
     assert.equal(nextInSeries(series, (id) => id !== "Dead Lions-Mick Herron")?.title ?? null, null, "reading ahead skips earlier gaps")
     assert.equal(nextInSeries(series, () => false), null)
+  })
+
+  it("reads series hints from subtitles and blurbs", () => {
+    assert.deepEqual(seriesHint({ title: "The Hallmarked Man", subtitle: "Cormoran Strike Book 8" }), { name: "Cormoran Strike", position: 8 })
+    assert.deepEqual(seriesHint({ title: "The Voyage Home (Women of Troy, #3)" }), { name: "Women of Troy", position: 3 })
+    assert.deepEqual(
+      seriesHint({ title: "The Voyage Home", subtitle: "A Novel", description: "From the Booker Prize-winning author of The Regeneration Trilogy comes the powerful third installment to the Women of Troy series. In The Voyage Home..." }),
+      { name: "Women of Troy", position: 3 },
+    )
+    assert.deepEqual(
+      seriesHint({ title: "The Running Grave", description: "In the seventh installment in the Strike series, Cormoran and Robin must rescue a man" }),
+      { name: "Strike", position: 7 },
+    )
+    assert.equal(seriesHint({ title: "North Woods", subtitle: "A Novel", description: "A story about memory, told with quiet precision." }), null)
+    assert.equal(seriesHint({ title: "Ghost Road", subtitle: "Booker Prize Winner (A Novel)" }), null)
+  })
+
+  it("joins a blurb's short series name with the database's full one", () => {
+    const lists = foldSameSeries(
+      mergeSeries(parseWikidata(wikidata), parseHints([{ title: "Dead Lions", description: "The second book in the Slough series brings back Jackson Lamb." }])),
+    )
+    assert.equal(lists.length, 1)
+    assert.equal(lists[0].name, "Slough House")
   })
 })

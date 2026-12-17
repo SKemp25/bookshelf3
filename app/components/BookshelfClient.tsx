@@ -615,7 +615,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   const seriesGapRunning = useRef(false)
   useEffect(() => {
     if (!seriesOn || !isDataLoaded || !currentUser || seriesGapRunning.current) return
-    const triedKey = `bookshelf_series_gap_tried_v1_${currentUser}`
+    const triedKey = `bookshelf_series_gap_tried_v2_${currentUser}`
     let tried: Record<string, number> = {}
     try {
       tried = JSON.parse(localStorage.getItem(triedKey) || "{}")
@@ -643,10 +643,16 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
           const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(25_000) })
           if (!response.ok) continue
           const results = await response.json()
-          const match = (Array.isArray(results) ? results : []).find(
-            (result: Book) => seriesTitleKey(result.title || "") === seriesTitleKey(title) && result.author === author,
-          )
-          if (match) setBooks((prev) => deduplicateBooks([...prev, match], userState.country || "US"))
+          // Several editions can come back: keep the first publication
+          const year = (b: Book) => parseInt(b.publishedDate || "", 10) || 9999
+          const match = (Array.isArray(results) ? results : [])
+            .filter(
+              (result: Book) =>
+                seriesTitleKey(result.title || "") === seriesTitleKey(title) &&
+                (result.author || "").toLowerCase() === author.toLowerCase(),
+            )
+            .sort((a: Book, b: Book) => year(a) - year(b))[0]
+          if (match) setBooks((prev) => deduplicateBooks([...prev, { ...match, author }], userState.country || "US"))
           tried[key] = Date.now()
           localStorage.setItem(triedKey, JSON.stringify(tried))
         } catch {
