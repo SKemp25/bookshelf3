@@ -8,6 +8,7 @@ import TextSizePicker from "./TextSizePicker"
 import LookPicker from "./LookPicker"
 import UsageModePrompt from "./UsageModePrompt"
 import HaveIReadThis from "./HaveIReadThis"
+import { updateBookStatus } from "@/lib/database"
 import BookDetailsDialog, { type DetailsTarget } from "./BookDetailsDialog"
 import { normalizeReadDate, type ReadDate } from "@/lib/readDates"
 import { isFeatureOn } from "@/lib/features"
@@ -214,6 +215,29 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   const [readDates, setReadDates] = useState<Map<string, ReadDate>>(new Map())
   const [detailsTarget, setDetailsTarget] = useState<DetailsTarget | null>(null)
   const { mode: usageMode } = useUsageMode()
+  // Takes a book off the Read list (the card, or "Mark as not read" in the details box)
+  const unmarkAsRead = (bookId: string, title: string, author: string) => {
+    setReadBooks((prev) => {
+      const newSet = new Set(prev)
+      newSet.delete(bookId)
+      return newSet
+    })
+
+    if (isLoggedIn) {
+      const book = books.find((b) => `${b.title}-${b.author}` === bookId)
+      trackEvent(currentUser, {
+        event_type: ANALYTICS_EVENTS.BOOK_MARKED_UNREAD,
+        book_id: bookId,
+        book_title: title,
+        book_author: author,
+        event_data: {
+          genres: book?.categories || [],
+          timestamp: new Date().toISOString(),
+        },
+      })
+    }
+  }
+
   // The "When did you finish it?" box: read dates for everyone, plus a note field for the memory modes.
   const canAskDetails = isFeatureOn("readDates") || isToolOn("notePrompt", usageMode)
   const newLook = isFeatureOn("newLook")
@@ -1882,6 +1906,16 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
               note: detailsTarget ? bookNotes.get(detailsTarget.bookId) ?? "" : "",
             }}
             onClose={() => setDetailsTarget(null)}
+            onMarkNotRead={async ({ bookId, title, author }) => {
+              if (currentUser) {
+                try {
+                  await updateBookStatus(currentUser, bookId, "unread")
+                } catch (error) {
+                  console.error("Error updating book status to unread:", error)
+                }
+              }
+              unmarkAsRead(bookId, title, author)
+            }}
             onSave={(bookId, { date, rating, note }) => {
               const update = <V,>(prev: Map<string, V>, value: V | null | "") => {
                 const next = new Map(prev)
@@ -2025,27 +2059,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
                     })
                   }
                 }}
-                onUnmarkAsRead={(bookId, title, author) => {
-                  setReadBooks((prev) => {
-                    const newSet = new Set(prev)
-                    newSet.delete(bookId)
-                    return newSet
-                  })
-
-                  if (isLoggedIn) {
-                    const book = books.find((b) => `${b.title}-${b.author}` === bookId)
-                    trackEvent(currentUser, {
-                      event_type: ANALYTICS_EVENTS.BOOK_MARKED_UNREAD,
-                      book_id: bookId,
-                      book_title: title,
-                      book_author: author,
-                      event_data: {
-                        genres: book?.categories || [],
-                        timestamp: new Date().toISOString(),
-                      },
-                    })
-                  }
-                }}
+                onUnmarkAsRead={unmarkAsRead}
                 onSetBookRating={(bookId, rating) => {
                   setBookRatings((prev) => {
                     const newMap = new Map(prev)
