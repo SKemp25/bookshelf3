@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { features } from "./features.ts"
-import { DEFAULT_USAGE_MODE, TOOL_MIN_MODE, USAGE_MODES, isToolOn, modeIncludesTool, normalizeUsageMode } from "./usageMode.ts"
+import { DEFAULT_USAGE_MODE, TOOL_MIN_MODE, USAGE_MODES, isToolOn, modeIncludesTool, normalizeUsageMode, visibleItems } from "./usageMode.ts"
 
 describe("how MyBookshelf helps", () => {
   it("never names a diagnosis in its choices", () => {
@@ -33,5 +33,12 @@ describe("how MyBookshelf helps", () => {
     assert.equal(normalizeUsageMode("alzheimers"), null)
     assert.equal(normalizeUsageMode("record"), "record")
     assert.equal(DEFAULT_USAGE_MODE, "remember")
+  })
+
+  it("only lists what is built, and marks planned tools as coming soon", () => {
+    const remember = visibleItems(USAGE_MODES.remember.items).map((i) => i.text)
+    assert.equal(remember.some((t) => t.includes("Have I read this")), false)
+    assert.equal(remember.some((t) => t.includes("series")), features.nextInSeries)
+    for (const item of visibleItems(USAGE_MODES.support.items)) assert.equal(item.comingSoon, true)
   })
 })

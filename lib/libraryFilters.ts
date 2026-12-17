@@ -482,7 +482,8 @@ export function looksNonEnglish(book: LibraryBookLike): boolean {
     return foreign > english * 2 && foreign >= 4
   }
   const titleWords = words(title)
-  return titleWords.some((w) => FOREIGN_TITLE_WORDS.has(w)) && !titleWords.some((w) => ENGLISH_WORDS.has(w))
+  // A "q" without a "u" marks a transliterated title ("Qadhaya Ghamidha")
+  return titleWords.some((w) => FOREIGN_TITLE_WORDS.has(w) || /q(?!u)/.test(w)) && !titleWords.some((w) => ENGLISH_WORDS.has(w))
 }
 
 export function isAllowedLibraryBook(book: LibraryBookLike): boolean {
@@ -619,4 +620,21 @@ export function dropNamesakeOutliers<T extends LibraryBookLike>(books: T[], shel
 
 export function filterLibraryBooks<T extends LibraryBookLike>(books: T[]): T[] {
   return books.filter((book) => isAllowedLibraryBook(book))
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: " ", amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", rsquo: "\u2019", lsquo: "\u2018",
+  ldquo: "\u201C", rdquo: "\u201D", mdash: "\u2014", ndash: "\u2013", hellip: "\u2026", bull: "\u2022",
+}
+
+/** Turns "&#xa0;", "&#39;" and "&amp;" left in book descriptions into the characters they stand for. */
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+    if (code[0] === "#") {
+      const n = code[1] === "x" || code[1] === "X" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
+      if (!Number.isFinite(n) || n <= 0 || n > 0x10ffff) return whole
+      return n === 0xa0 ? " " : String.fromCodePoint(n)
+    }
+    return NAMED_ENTITIES[code.toLowerCase()] ?? whole
+  })
 }

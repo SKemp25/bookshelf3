@@ -24,7 +24,7 @@ export const features = {
   // Step 2: everyday memory help
   haveIReadThis: false,
   notePrompt: true,
-  nextInSeries: false,
+  nextInSeries: true,
   recentlyViewed: false,
   addToHomeScreen: false,
 

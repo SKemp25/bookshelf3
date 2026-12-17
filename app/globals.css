@@ -248,6 +248,10 @@ html[data-look="evening"] .nl-cover { box-shadow: 0 0 28px rgba(224, 176, 100, 0
   background: var(--nl-raised); border-radius: 0.75rem; padding: 0.5rem 0.75rem; color: var(--nl-ink);
 }
 .nl-chip-new { background: #FFF1D1; color: #6B4500; }
+/* Series: the line under the author, and "Next in ..." on books you've read */
+/* Plain inline text inside the pill, so a long name wraps like a sentence and "· Book 7" stays together */
+.nl-series-pill { display: inline-block; background: var(--nl-accent-soft); color: var(--nl-ink); font-size: 0.9375rem; line-height: 1.35; padding: 0.4rem 0.85rem; border-radius: 1rem; }
+.nl-next { border: 2px solid var(--nl-accent); border-radius: 0.875rem; padding: 0.5rem 0.75rem; }
 html[data-look="evening"] .nl-chip-new { background: #3A3020; color: #F6E3BF; }
 .nl-header button { min-height: 2.75rem; min-width: 2.75rem; }
 
