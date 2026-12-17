@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { cleanDisplayTitle, dropNamesakeOutliers, filterLibraryBooks, isEnglishLanguage, normalizeLanguageCode } from "@/lib/libraryFilters"
+import { cleanDisplayTitle, decodeEntities, dropNamesakeOutliers, filterLibraryBooks, isEnglishLanguage, normalizeLanguageCode } from "@/lib/libraryFilters"
 import { upcomingFromAppleResults } from "@/lib/appleUpcoming"
 
 // Backup lookups fetch details book by book, which can take longer than the default limit
@@ -66,7 +66,7 @@ function mapGoogleItems(items: any[] | undefined): NormalizedBook[] {
       author,
       authors: authors.length > 0 ? authors : [author],
       publishedDate: toPublishedDate(volumeInfo?.publishedDate),
-      description: String(volumeInfo?.description || ""),
+      description: decodeEntities(String(volumeInfo?.description || "")),
       thumbnail: String(thumb || ""),
       language: normalizeLang(volumeInfo?.language),
       isbn: String(isbn || ""),
@@ -308,7 +308,7 @@ async function openLibraryDescriptionFor(book: NormalizedBook): Promise<string> 
 
 // Descriptions from Google's volume pages and Apple Books carry HTML such as <p> and <br>
 function plainText(html: string): string {
-  return html
+  return decodeEntities(html
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>\s*/gi, "\n\n")
     .replace(/<[^>]+>/g, "")
@@ -319,7 +319,7 @@ function plainText(html: string): string {
     .replace(/&ldquo;|&rdquo;/g, '"')
     .replace(/&mdash;/g, "\u2014")
     .replace(/&ndash;/g, "\u2013")
-    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\n{3,}/g, "\n\n"))
     .trim()
 }
 

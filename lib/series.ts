@@ -142,7 +142,8 @@ export function mergeSeries(...sources: SeriesList[][]): SeriesList[] {
       if (!key) continue
       let merged = byName.get(key)
       if (!merged) {
-        merged = { name: list.name.trim(), books: [], sources: 0 }
+        // "Jackson Brodie series" reads better as "Jackson Brodie"
+        merged = { name: list.name.trim().replace(/\s+(series|novels)$/i, "") || list.name.trim(), books: [], sources: 0 }
         byName.set(key, merged)
       }
       if (!countedHere.has(key)) {

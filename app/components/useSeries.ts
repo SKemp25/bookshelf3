@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { buildSeriesIndex, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
 
-const CACHE_PREFIX = "bookshelf_series_v1_"
+const CACHE_PREFIX = "bookshelf_series_v2_"
 const CACHE_DAYS = 7
 
 type Cached = { at: number; series: SeriesList[] }

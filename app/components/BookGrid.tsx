@@ -34,6 +34,7 @@ import { updateBookStatus } from "@/lib/database"
 import { useToast } from "@/hooks/use-toast"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { isFeatureOn } from "@/lib/features"
+import { decodeEntities } from "@/lib/libraryFilters"
 import { nextInSeries, positionLabel, type BookSeries, type SeriesFix } from "@/lib/series"
 import SeriesDialog, { type SeriesTarget } from "./SeriesDialog"
 
@@ -695,7 +696,7 @@ export default function BookGrid({
               >
                 <span className="nl-pill nl-series-pill">
                   {series.name}
-                  {seriesPosition && <span className="font-normal nl-soft">· {seriesPosition}</span>}
+                  {seriesPosition && <span className="whitespace-nowrap font-normal nl-soft"> · {seriesPosition}</span>}
                 </span>
               </button>
             )}
@@ -748,7 +749,7 @@ export default function BookGrid({
 
         {book.description ? (
           <div className="space-y-1" data-guide="about">
-            <p className={`text-base leading-relaxed ${isExpanded ? "" : "line-clamp-3"}`}>{book.description}</p>
+            <p className={`text-base leading-relaxed ${isExpanded ? "" : "line-clamp-3"}`}>{decodeEntities(book.description)}</p>
             {book.description.length > 180 && (
               <button
                 type="button"

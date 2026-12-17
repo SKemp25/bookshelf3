@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import {
+  decodeEntities,
   cleanDisplayTitle,
   dropNamesakeOutliers,
   filterLibraryBooks,
@@ -327,5 +328,19 @@ describe("odd results seen on the shelf (Dec 2026)", () => {
     assert.equal(cleanDisplayTitle("Big Sky (kindle)"), "Big Sky")
     assert.equal(cleanDisplayTitle("Transcription [Paperback]"), "Transcription")
     assert.equal(cleanDisplayTitle("Life After Life"), "Life After Life")
+  })
+})
+
+describe("tidying book text", () => {
+  it("decodes entities left in descriptions", () => {
+    assert.equal(decodeEntities("(SUNDAY TIMES, UK) \u2022&#xa0;The highly"), "(SUNDAY TIMES, UK) \u2022 The highly")
+    assert.equal(decodeEntities("Rock &amp; roll, it&#39;s &rsquo;"), "Rock & roll, it's \u2019")
+    assert.equal(decodeEntities("&bogus; stays"), "&bogus; stays")
+  })
+
+  it("hides transliterated foreign titles with no description", () => {
+    assert.equal(looksNonEnglish({ title: "Qadhaya Ghamidha", description: "" } as any), true)
+    assert.equal(looksNonEnglish({ title: "The Iraq Story", description: "" } as any), false)
+    assert.equal(looksNonEnglish({ title: "Quiet", description: "" } as any), false)
   })
 })

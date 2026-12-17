@@ -43,6 +43,7 @@ describe("series", () => {
     assert.equal(merged.length, 1)
     assert.equal(merged[0].books.length, 3, "skips unlabelled ids and Untitled")
     assert.equal(merged[0].sources, 2)
+    assert.equal(mergeSeries([{ name: "Jackson Brodie series", books: [{ title: "Case Histories", position: 1, date: "2004" }] }])[0].name, "Jackson Brodie")
   })
 
   it("reads Google's series numbers once the series name is known", () => {

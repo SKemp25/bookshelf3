@@ -14,7 +14,7 @@ import { normalizeReadDate, type ReadDate } from "@/lib/readDates"
 import { isFeatureOn } from "@/lib/features"
 import { useUsageMode } from "./useUsageMode"
 import { useSeries } from "./useSeries"
-import { normalizeSeriesFixes, type SeriesFix } from "@/lib/series"
+import { normalizeSeriesFixes, titleKey as seriesTitleKey, type SeriesFix } from "@/lib/series"
 import { isToolOn } from "@/lib/usageMode"
 import UsageModeSetting from "./UsageModeSetting"
 import BookFilters from "./BookFilters"
@@ -608,6 +608,55 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     }
     fetchBooksForAuthors()
   }, [isDataLoaded, authors])
+
+  // A series book that is out (or announced) but missing from the shelf: look it up by
+  // title and add its card. Google's author search often leaves out recent books.
+  // Each title is tried once a week, a few at a time.
+  const seriesGapRunning = useRef(false)
+  useEffect(() => {
+    if (!seriesOn || !isDataLoaded || !currentUser || seriesGapRunning.current) return
+    const triedKey = `bookshelf_series_gap_tried_v1_${currentUser}`
+    let tried: Record<string, number> = {}
+    try {
+      tried = JSON.parse(localStorage.getItem(triedKey) || "{}")
+    } catch {
+      tried = {}
+    }
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
+    const missing = new Map<string, { title: string; author: string }>()
+    for (const book of books) {
+      const series = seriesIndex.get(`${book.title}-${book.author}`)
+      if (!series) continue
+      for (const entry of series.entries) {
+        if (entry.bookId) continue
+        const key = `${seriesTitleKey(entry.title)}|${book.author}`
+        if (!missing.has(key) && !(tried[key] > weekAgo)) missing.set(key, { title: entry.title, author: book.author })
+      }
+    }
+    if (missing.size === 0) return
+    seriesGapRunning.current = true
+
+    const fillGaps = async () => {
+      for (const [key, { title, author }] of Array.from(missing).slice(0, 8)) {
+        try {
+          const url = `/api/search?title=${encodeURIComponent(title)}&author=${encodeURIComponent(author)}&maxResults=5&lang=en`
+          const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(25_000) })
+          if (!response.ok) continue
+          const results = await response.json()
+          const match = (Array.isArray(results) ? results : []).find(
+            (result: Book) => seriesTitleKey(result.title || "") === seriesTitleKey(title) && result.author === author,
+          )
+          if (match) setBooks((prev) => deduplicateBooks([...prev, match], userState.country || "US"))
+          tried[key] = Date.now()
+          localStorage.setItem(triedKey, JSON.stringify(tried))
+        } catch {
+          // timed out or offline: try again next time
+        }
+      }
+      seriesGapRunning.current = false
+    }
+    fillGaps()
+  }, [seriesOn, isDataLoaded, currentUser, books, seriesIndex])
 
   // Books saved without a description look it up by title and author, one at a time
   // so the book services are not flooded. A book is only set aside for a day once a
