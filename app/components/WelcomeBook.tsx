@@ -341,7 +341,10 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
         </ol>
       ) : (
         <ol className="wb-steps">
-          <li>Tap <b>Share</b> (the square with an arrow).</li>
+          <li>
+            Tap <b>Share</b>{" "}
+            <Share className="inline h-5 w-5" style={{ verticalAlign: "-3px", color: INK }} aria-hidden="true" /> (top left).
+          </li>
           <li>Tap <b>View More</b>.</li>
           <li>Tap <b>Add to Home Screen</b>.</li>
           <li>Tap <b>Add</b>.</li>
