@@ -1,0 +1,116 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import {
+  buildSeriesIndex,
+  mergeSeries,
+  nextInSeries,
+  parseGoogle,
+  parseOpenLibrary,
+  parseWikidata,
+  positionLabel,
+  titleKey,
+  type SeriesList,
+} from "./series.ts"
+
+const today = new Date("2026-12-17")
+const herron = (title: string, publishedDate: string) => ({ title, author: "Mick Herron", publishedDate })
+
+const wikidata = {
+  results: {
+    bindings: [
+      { bLabel: { value: "Dead Lions" }, seriesLabel: { value: "Slough House" }, ord: { value: "2" } },
+      { bLabel: { value: "Slow Horses" }, seriesLabel: { value: "Slough House" }, ord: { value: "1" }, date: { value: "2010-01-01T00:00:00Z" } },
+      { bLabel: { value: "Real Tigers" }, seriesLabel: { value: "Slough House" }, ord: { value: "3" } },
+      { bLabel: { value: "Q12345" }, seriesLabel: { value: "Slough House" } },
+    ],
+  },
+}
+
+const openLibrary = {
+  docs: [
+    { title: "Slow Horses", series_name: ["Slough House"], series_position: ["1"], first_publish_year: 2010 },
+    { title: "Dead Lions", series_name: ["The Slough House series"], series_position: ["2"], first_publish_year: 2013 },
+    { title: "Real Tigers", series_name: ["Slough House"], series_position: ["3"], first_publish_year: 2016 },
+    { title: "Untitled", series_name: ["Slough House"], series_position: ["10"], first_publish_year: 2027 },
+    { title: "Nothing to see" },
+  ],
+}
+
+describe("series", () => {
+  it("compares titles and series names loosely", () => {
+    assert.equal(titleKey("The Cuckoo's Calling: A Cormoran Strike Novel"), titleKey("Cuckoo's Calling"))
+    const merged = mergeSeries(parseWikidata(wikidata), parseOpenLibrary(openLibrary))
+    assert.equal(merged.length, 1)
+    assert.equal(merged[0].books.length, 3, "skips unlabelled ids and Untitled")
+    assert.equal(merged[0].sources, 2)
+  })
+
+  it("reads Google's series numbers once the series name is known", () => {
+    const items = [{ volumeInfo: { title: "Spook Street", publishedDate: "2017", seriesInfo: { bookDisplayNumber: "4", volumeSeries: [{ seriesId: "abc", orderNumber: 4 }] } } }]
+    const lists = parseGoogle(items, new Map([["abc", "Slough House"]]))
+    assert.deepEqual(lists[0].books[0], { title: "Spook Street", position: 4, date: "2017" })
+    assert.equal(parseGoogle(items, new Map()).length, 0)
+  })
+
+  it("gives each shelf book its place, and a total only when sources agree", () => {
+    const shelf = [herron("Slow Horses", "2010"), herron("Dead Lions", "2013"), herron("Real Tigers", "2016"), herron("Down Cemetery Road", "2003")]
+    const both = buildSeriesIndex(shelf, new Map([["Mick Herron", mergeSeries(parseWikidata(wikidata), parseOpenLibrary(openLibrary))]]), new Map(), today)
+    const dead = both.get("Dead Lions-Mick Herron")!
+    assert.equal(dead.name, "Slough House")
+    assert.equal(positionLabel(dead), "Book 2 of 3")
+    assert.equal(both.has("Down Cemetery Road-Mick Herron"), false)
+
+    const oneSource = buildSeriesIndex(shelf, new Map([["Mick Herron", parseWikidata(wikidata)]]), new Map(), today)
+    assert.equal(positionLabel(oneSource.get("Dead Lions-Mick Herron")!), "Book 2")
+  })
+
+  it("lists books not on the shelf and upcoming ones, in order", () => {
+    const lists: SeriesList[] = [
+      {
+        name: "Slough House",
+        sources: 1,
+        books: [
+          { title: "Clown Town", position: null, date: "2027-03-01" },
+          { title: "Dead Lions", position: 2, date: "" },
+          { title: "Slow Horses", position: 1, date: "2010" },
+        ],
+      },
+    ]
+    const index = buildSeriesIndex([herron("Slow Horses", "2010")], new Map([["Mick Herron", lists]]), new Map(), today)
+    const entries = index.get("Slow Horses-Mick Herron")!.entries
+    assert.deepEqual(entries.map((e) => e.title), ["Slow Horses", "Dead Lions", "Clown Town"])
+    assert.equal(entries[1].bookId, null)
+    assert.equal(entries[2].upcoming, true)
+  })
+
+  it("numbers by publication order when no source gives numbers", () => {
+    const lists: SeriesList[] = [
+      { name: "Wolf Hall", books: [{ title: "Bring Up the Bodies", position: null, date: "2012" }, { title: "Wolf Hall", position: null, date: "2009" }] },
+    ]
+    const index = buildSeriesIndex([{ title: "Bring Up the Bodies", author: "Hilary Mantel", publishedDate: "2012" }], new Map([["Hilary Mantel", lists]]), new Map(), today)
+    assert.equal(positionLabel(index.get("Bring Up the Bodies-Hilary Mantel")!), "Book 2")
+  })
+
+  it("lets the reader's fix win", () => {
+    const shelf = [{ title: "Still Life", author: "Louise Penny", publishedDate: "2005" }, { title: "A Fatal Grace", author: "Louise Penny", publishedDate: "2006" }]
+    const fixes = new Map([
+      ["Still Life-Louise Penny", { name: "Three Pines", position: 1 }],
+      ["A Fatal Grace-Louise Penny", { name: "Three Pines", position: 2 }],
+    ])
+    const index = buildSeriesIndex(shelf, new Map(), fixes, today)
+    assert.equal(positionLabel(index.get("A Fatal Grace-Louise Penny")!), "Book 2")
+
+    const lists = parseWikidata(wikidata)
+    const removed = buildSeriesIndex([herron("Slow Horses", "2010")], new Map([["Mick Herron", lists]]), new Map([["Slow Horses-Mick Herron", { none: true as const }]]), today)
+    assert.equal(removed.has("Slow Horses-Mick Herron"), false)
+  })
+
+  it("finds the next book after the furthest one read", () => {
+    const shelf = [herron("Slow Horses", "2010"), herron("Dead Lions", "2013"), herron("Real Tigers", "2016")]
+    const index = buildSeriesIndex(shelf, new Map([["Mick Herron", parseWikidata(wikidata)]]), new Map(), today)
+    const series = index.get("Slow Horses-Mick Herron")!
+    assert.equal(nextInSeries(series, (id) => id === "Slow Horses-Mick Herron")?.title, "Dead Lions")
+    assert.equal(nextInSeries(series, (id) => id !== "Dead Lions-Mick Herron")?.title ?? null, null, "reading ahead skips earlier gaps")
+    assert.equal(nextInSeries(series, () => false), null)
+  })
+})

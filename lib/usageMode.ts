@@ -8,31 +8,50 @@
  */
 import { features, type FeatureName } from "./features.ts"
 
+/**
+ * What each choice lists in Settings. An item tied to a feature switch only shows
+ * once that switch is on, so the card never promises something that isn't there.
+ * "planned" items show with "Coming soon" instead of being hidden.
+ */
+export type UsageModeItem = { text: string; feature?: FeatureName; planned?: boolean }
+
 export const USAGE_MODES = {
   record: {
     title: "Keep a clear record of my reading",
     includes: null,
-    items: ["Your shelf, authors and wish list", "Read dates, to the day or month", "Your Year in Books"],
+    items: [
+      { text: "Your shelf, authors and wish list" },
+      { text: "When you finished each book", feature: "readDates" },
+      { text: "My reading: your year in books" },
+    ],
   },
   remember: {
     title: "Help me remember what I've read",
     includes: "Everything in a clear record, plus:",
     items: [
-      "\"Have I read this?\" at the top of Home",
-      "A prompt to add a note when you finish a book",
-      "Where you left off, and what's next in a series",
+      { text: "A short note when you finish a book", feature: "notePrompt" },
+      { text: "Where each book sits in its series, and what's next", feature: "nextInSeries" },
     ],
   },
   support: {
     title: "Give me the most support",
     includes: "Everything above, plus:",
     items: [
-      "Simpler screens with fewer choices",
-      "Descriptions read aloud",
-      "Confirmations that stay on screen until you close them",
+      { text: "Simpler screens with fewer choices", feature: "simplerScreens", planned: true },
+      { text: "Descriptions read aloud", feature: "readAloud", planned: true },
+      { text: "Confirmations that stay on screen until you close them", feature: "stickyConfirmations", planned: true },
     ],
   },
-} as const satisfies Record<string, { title: string; includes: string | null; items: readonly string[] }>
+} as const satisfies Record<string, { title: string; includes: string | null; items: readonly UsageModeItem[] }>
+
+/** The items a choice should list right now: built ones, plus planned ones marked as coming soon. */
+export function visibleItems(items: readonly UsageModeItem[]): { text: string; comingSoon: boolean }[] {
+  return items.flatMap((item): { text: string; comingSoon: boolean }[] => {
+    const built = !item.feature || features[item.feature] === true
+    if (built) return [{ text: item.text, comingSoon: false }]
+    return item.planned ? [{ text: item.text, comingSoon: true }] : []
+  })
+}
 
 export type UsageMode = keyof typeof USAGE_MODES
 

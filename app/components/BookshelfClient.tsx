@@ -13,6 +13,8 @@ import BookDetailsDialog, { type DetailsTarget } from "./BookDetailsDialog"
 import { normalizeReadDate, type ReadDate } from "@/lib/readDates"
 import { isFeatureOn } from "@/lib/features"
 import { useUsageMode } from "./useUsageMode"
+import { useSeries } from "./useSeries"
+import { normalizeSeriesFixes, type SeriesFix } from "@/lib/series"
 import { isToolOn } from "@/lib/usageMode"
 import UsageModeSetting from "./UsageModeSetting"
 import BookFilters from "./BookFilters"
@@ -207,6 +209,8 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
   const [dontWantBooks, setDontWantBooks] = useState<Set<string>>(new Set())
   const [bookRatings, setBookRatings] = useState<Map<string, "loved" | "liked" | "didnt-like">>(new Map())
   const [bookNotes, setBookNotes] = useState<Map<string, string>>(new Map())
+  // The reader's own corrections to a book's series (keyed like readBooks)
+  const [seriesFixes, setSeriesFixes] = useState<Map<string, SeriesFix>>(new Map())
   // Books brought in from Audible or Kindle files (lib/importBooks.ts)
   const [importedBooks, setImportedBooks] = useState<ImportedBook[]>([])
   const [showBringInBooks, setShowBringInBooks] = useState(false)
@@ -240,6 +244,10 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
 
   // The "When did you finish it?" box: read dates for everyone, plus a note field for the memory modes.
   const canAskDetails = isFeatureOn("readDates") || isToolOn("notePrompt", usageMode)
+  // Where each book sits in its series, and what comes next
+  const seriesOn = isToolOn("nextInSeries", usageMode)
+  const seriesAuthors = useMemo(() => books.map((b) => b.author), [books])
+  const seriesIndex = useSeries(seriesOn, seriesAuthors, books, seriesFixes)
   const newLook = isFeatureOn("newLook")
   const [friends, setFriends] = useState<string[]>([])
   const [selectedAuthors, setSelectedAuthors] = useState<string[]>([])
@@ -809,6 +817,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
             return d ? [[k, d] as [string, ReadDate]] : []
           })))
           setBookNotes(new Map(Object.entries(parsedData.bookNotes || {}).filter(([, v]) => typeof v === "string") as [string, string][]))
+          setSeriesFixes(normalizeSeriesFixes(parsedData.seriesFixes))
           setImportedBooks(Array.isArray(parsedData.importedBooks) ? parsedData.importedBooks : [])
           
           const endTime = performance.now()
@@ -848,6 +857,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
       dontWantBooks: Array.from(dontWantBooks),
       bookRatings: Object.fromEntries(bookRatings),
       bookNotes: Object.fromEntries(bookNotes),
+      seriesFixes: Object.fromEntries(seriesFixes),
       importedBooks,
       readDates: Object.fromEntries(readDates),
       user: userState,
@@ -865,6 +875,7 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
     dontWantBooks,
     bookRatings,
     bookNotes,
+    seriesFixes,
     importedBooks,
     readDates,
     userState,
@@ -1963,6 +1974,20 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
               <div data-tour="books" data-onboarding="book-actions">
                 <BookGrid
                 ownedOn={ownedOn}
+                seriesIndex={seriesIndex}
+                onFixSeries={(bookId, fix) =>
+                  setSeriesFixes((prev) => {
+                    const next = new Map(prev)
+                    if (fix) next.set(bookId, fix)
+                    else next.delete(bookId)
+                    return next
+                  })
+                }
+                onShowBook={(title) => {
+                  setFooterView(null)
+                  setSearchQuery(title)
+                  requestAnimationFrame(() => document.querySelector('[data-tour="books"]')?.scrollIntoView({ behavior: "smooth", block: "start" }))
+                }}
                 bookNotes={bookNotes}
                 readDates={readDates}
                 canEditDetails={canAskDetails}

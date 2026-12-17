@@ -1,0 +1,293 @@
+/**
+ * Series: which series a book belongs to, its number, and what comes next.
+ *
+ * No single free source knows every series, so the server asks several
+ * (Wikidata, Open Library, Google Books) and this file merges what they say.
+ * The reader can also fix a book's series by hand; their fix always wins.
+ */
+
+/** One book in a series, as a source reports it. */
+export type SeriesBook = {
+  title: string
+  /** Its number in the series, when a source says. */
+  position: number | null
+  /** Publication date ("2013", "2013-01-03"), or "" when unknown. */
+  date: string
+}
+
+export type SeriesList = {
+  name: string
+  books: SeriesBook[]
+  /** How many separate sources listed this series (more agreement, more trust). */
+  sources?: number
+}
+
+/** What the reader set for one book: its series and number, or "not in a series". */
+export type SeriesFix = { name: string; position: number | null } | { none: true }
+
+/** One row of the series box. */
+export type SeriesEntry = SeriesBook & {
+  /** The id used for read / want lists, when this book is on the shelf. */
+  bookId: string | null
+  /** Not published yet. */
+  upcoming: boolean
+}
+
+/** A shelf book's place in its series. */
+export type BookSeries = {
+  name: string
+  position: number | null
+  /**
+   * How many books the series has. Only given when every number is known, none is
+   * missing, and at least two sources list the series: one source alone often
+   * stops a few books short.
+   */
+  total: number | null
+  entries: SeriesEntry[]
+}
+
+type ShelfBook = { title: string; author: string; publishedDate?: string }
+
+const bookIdOf = (b: ShelfBook) => `${b.title}-${b.author}`
+
+/** Compares titles loosely: "The Cuckoo's Calling: A Cormoran Strike Novel" = "Cuckoo's Calling". */
+export function titleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/\s*[:(\[].*$/, "")
+    .replace(/&/g, "and")
+    .replace(/^(the|a|an)\s+/, "")
+    .replace(/[^a-z0-9]+/g, "")
+}
+
+/** Compares series names loosely: "The Slough House series" = "Slough House". */
+export function seriesKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/^(the|a)\s+/, "")
+    .replace(/\b(series|novels?|books?|trilogy|quartet|saga|sequence|mysteries|mystery)\b/g, "")
+    .replace(/[^a-z0-9]+/g, "")
+}
+
+function toPosition(value: unknown): number | null {
+  const n = typeof value === "number" ? value : parseFloat(String(value ?? ""))
+  return Number.isFinite(n) && n > 0 && n < 1000 ? n : null
+}
+
+function yearOf(date: string): number {
+  return parseInt(date, 10) || 0
+}
+
+function isPlaceholderTitle(title: string): boolean {
+  return /^\s*(untitled|tba|tbc|tbd|book\s*\d+)\b/i.test(title) || !title.trim()
+}
+
+/** Wikidata SPARQL rows: bLabel, seriesLabel, ord, date. */
+export function parseWikidata(json: any): SeriesList[] {
+  const rows: any[] = json?.results?.bindings ?? []
+  const lists: SeriesList[] = []
+  for (const row of rows) {
+    const name = row?.seriesLabel?.value
+    const title = row?.bLabel?.value
+    // Unlabelled items come back as their id ("Q123"); skip them
+    if (!name || !title || /^Q\d+$/.test(name) || /^Q\d+$/.test(title)) continue
+    lists.push({ name, books: [{ title, position: toPosition(row?.ord?.value), date: String(row?.date?.value ?? "").slice(0, 10) }] })
+  }
+  return mergeSeries(lists)
+}
+
+/** Open Library search docs with series_name / series_position / first_publish_year. */
+export function parseOpenLibrary(json: any): SeriesList[] {
+  const docs: any[] = json?.docs ?? []
+  const lists: SeriesList[] = []
+  for (const doc of docs) {
+    const names: unknown[] = Array.isArray(doc?.series_name) ? doc.series_name : []
+    const positions: unknown[] = Array.isArray(doc?.series_position) ? doc.series_position : []
+    if (!doc?.title) continue
+    names.forEach((name, i) => {
+      if (typeof name !== "string" || !name.trim()) return
+      lists.push({
+        name,
+        books: [{ title: String(doc.title), position: toPosition(positions[i]), date: doc.first_publish_year ? String(doc.first_publish_year) : "" }],
+      })
+    })
+  }
+  return mergeSeries(lists)
+}
+
+/**
+ * Google Books volumes with volumeInfo.seriesInfo, plus the names from its series lookup
+ * (seriesId → title).
+ */
+export function parseGoogle(items: any[], seriesNames: Map<string, string>): SeriesList[] {
+  const lists: SeriesList[] = []
+  for (const item of items ?? []) {
+    const info = item?.volumeInfo
+    const series = info?.seriesInfo?.volumeSeries?.[0]
+    const name = series?.seriesId ? seriesNames.get(series.seriesId) : undefined
+    if (!name || !info?.title) continue
+    const position = toPosition(series?.orderNumber) ?? toPosition(info.seriesInfo?.bookDisplayNumber)
+    lists.push({ name, books: [{ title: String(info.title), position, date: String(info.publishedDate ?? "") }] })
+  }
+  return mergeSeries(lists)
+}
+
+/** Joins what several sources say: same series by loose name, same book by loose title. */
+export function mergeSeries(...sources: SeriesList[][]): SeriesList[] {
+  const byName = new Map<string, SeriesList>()
+  for (const source of sources) {
+    const countedHere = new Set<string>()
+    for (const list of source) {
+      const key = seriesKey(list.name)
+      if (!key) continue
+      let merged = byName.get(key)
+      if (!merged) {
+        merged = { name: list.name.trim(), books: [], sources: 0 }
+        byName.set(key, merged)
+      }
+      if (!countedHere.has(key)) {
+        countedHere.add(key)
+        merged.sources = (merged.sources ?? 0) + (list.sources ?? 1)
+      }
+      for (const book of list.books) {
+        if (isPlaceholderTitle(book.title)) continue
+        const tk = titleKey(book.title)
+        const same = merged.books.find((b) => titleKey(b.title) === tk)
+        if (!same) {
+          merged.books.push({ ...book, title: book.title.trim() })
+          continue
+        }
+        if (same.position == null && book.position != null) same.position = book.position
+        // Keep the earliest known date (the first edition, not a reprint)
+        if (book.date && (!same.date || (yearOf(book.date) && yearOf(book.date) < yearOf(same.date)))) same.date = book.date
+      }
+    }
+  }
+  return [...byName.values()].filter((list) => list.books.length > 0)
+}
+
+/**
+ * In reading order: numbered books by number; an unnumbered book goes in by its
+ * publication date (before the first numbered book published after it); unknowns last.
+ */
+export function orderBooks<T extends SeriesBook>(books: T[]): T[] {
+  const numbered = books.filter((b) => b.position != null).sort((a, b) => a.position! - b.position!)
+  const loose = books.filter((b) => b.position == null)
+  const dated = loose.filter((b) => yearOf(b.date)).sort((a, b) => dateValue(a.date) - dateValue(b.date))
+  const undated = loose.filter((b) => !yearOf(b.date))
+  const result = [...numbered]
+  for (const book of dated) {
+    const at = result.findIndex((other) => other.position != null && yearOf(other.date) && dateValue(other.date) > dateValue(book.date))
+    if (at === -1) result.push(book)
+    else result.splice(at, 0, book)
+  }
+  return [...result, ...undated]
+}
+
+function dateValue(date: string): number {
+  const t = new Date(/^\d{4}$/.test(date) ? `${date}-01-01` : date).getTime()
+  return Number.isNaN(t) ? Date.UTC(yearOf(date), 0, 1) : t
+}
+
+function isUpcoming(date: string, today: Date): boolean {
+  if (!date) return false
+  const d = new Date(/^\d{4}$/.test(date) ? `${date}-12-31` : date)
+  return !Number.isNaN(d.getTime()) && d.getTime() > today.getTime()
+}
+
+/** Applies the reader's fixes for one author's books to the series lists. */
+function applyFixes(lists: SeriesList[], shelf: ShelfBook[], fixes: Map<string, SeriesFix>): SeriesList[] {
+  let result: SeriesList[] = lists.map((l) => ({ ...l, books: l.books.map((b) => ({ ...b })) }))
+  for (const book of shelf) {
+    const fix = fixes.get(bookIdOf(book))
+    if (!fix) continue
+    const tk = titleKey(book.title)
+    // Take the book out of whatever series the sources put it in
+    result = result.map((l) => ({ ...l, books: l.books.filter((b) => titleKey(b.title) !== tk) })).filter((l) => l.books.length > 0)
+    if ("none" in fix) continue
+    const entry: SeriesBook = { title: book.title, position: fix.position, date: book.publishedDate ?? "" }
+    const target = result.find((l) => seriesKey(l.name) === seriesKey(fix.name))
+    if (target) target.books.push(entry)
+    else result.push({ name: fix.name.trim(), books: [entry] })
+  }
+  return result
+}
+
+/**
+ * Works out each shelf book's series. `byAuthor` holds what the server found for
+ * each author; `fixes` holds the reader's own corrections (keyed like readBooks).
+ */
+export function buildSeriesIndex(
+  shelf: ShelfBook[],
+  byAuthor: Map<string, SeriesList[]>,
+  fixes: Map<string, SeriesFix> = new Map(),
+  today: Date = new Date(),
+): Map<string, BookSeries> {
+  const index = new Map<string, BookSeries>()
+  const shelfByAuthor = new Map<string, ShelfBook[]>()
+  for (const book of shelf) {
+    const list = shelfByAuthor.get(book.author) ?? []
+    list.push(book)
+    shelfByAuthor.set(book.author, list)
+  }
+
+  for (const [author, books] of shelfByAuthor) {
+    const lists = applyFixes(byAuthor.get(author) ?? [], books, fixes)
+    const shelfByTitle = new Map(books.map((b) => [titleKey(b.title), b]))
+
+    for (const list of lists) {
+      // A shelf book's own date is the one the reader sees on its card
+      const withShelf = list.books.map((b) => {
+        const onShelf = shelfByTitle.get(titleKey(b.title))
+        const date = onShelf?.publishedDate && yearOf(onShelf.publishedDate) ? onShelf.publishedDate : b.date
+        return { ...b, title: onShelf?.title ?? b.title, date, bookId: onShelf ? bookIdOf(onShelf) : null, upcoming: isUpcoming(date, today) }
+      })
+      // A series nobody on the shelf belongs to stays hidden
+      if (!withShelf.some((b) => b.bookId)) continue
+
+      let entries = orderBooks(withShelf)
+      // No numbers at all, but every date known: number them by publication order
+      if (entries.length > 1 && entries.every((e) => e.position == null) && entries.every((e) => yearOf(e.date))) {
+        entries = entries.map((e, i) => ({ ...e, position: i + 1 }))
+      }
+      const numbered = entries.filter((e) => e.position != null)
+      const complete =
+        numbered.length === entries.length && entries.every((e, i) => e.position === i + 1)
+      const total = complete && entries.length > 1 && (list.sources ?? 1) >= 2 ? entries.length : null
+
+      for (const entry of entries) {
+        if (!entry.bookId || index.has(entry.bookId)) continue
+        index.set(entry.bookId, { name: list.name, position: entry.position, total, entries })
+      }
+    }
+  }
+  return index
+}
+
+/**
+ * The next book to read: the first one after the furthest book read that
+ * hasn't been read yet. Null when the reader is up to date.
+ */
+export function nextInSeries(series: BookSeries, isRead: (bookId: string) => boolean): SeriesEntry | null {
+  const readFlags = series.entries.map((e) => (e.bookId ? isRead(e.bookId) : false))
+  const furthest = readFlags.lastIndexOf(true)
+  if (furthest === -1) return null
+  return series.entries.slice(furthest + 1).find((e, i) => !readFlags[furthest + 1 + i]) ?? null
+}
+
+/** "Book 2 of 9", "Book 2", or "" when the number is unknown. */
+export function positionLabel(series: Pick<BookSeries, "position" | "total">): string {
+  if (series.position == null) return ""
+  const n = Number.isInteger(series.position) ? String(series.position) : series.position.toFixed(1)
+  return series.total ? `Book ${n} of ${series.total}` : `Book ${n}`
+}
+
+export function normalizeSeriesFixes(value: unknown): Map<string, SeriesFix> {
+  const map = new Map<string, SeriesFix>()
+  if (!value || typeof value !== "object") return map
+  for (const [id, fix] of Object.entries(value as Record<string, any>)) {
+    if (fix?.none === true) map.set(id, { none: true })
+    else if (typeof fix?.name === "string" && fix.name.trim()) map.set(id, { name: fix.name.trim(), position: toPosition(fix.position) })
+  }
+  return map
+}

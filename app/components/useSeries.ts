@@ -1,0 +1,84 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import { buildSeriesIndex, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
+
+const CACHE_PREFIX = "bookshelf_series_v1_"
+const CACHE_DAYS = 7
+
+type Cached = { at: number; series: SeriesList[] }
+
+function readCache(author: string): SeriesList[] | null {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + author.toLowerCase())
+    if (!raw) return null
+    const cached = JSON.parse(raw) as Cached
+    if (!Array.isArray(cached?.series) || Date.now() - cached.at > CACHE_DAYS * 86400000) return null
+    return cached.series
+  } catch {
+    return null
+  }
+}
+
+function writeCache(author: string, series: SeriesList[]) {
+  try {
+    localStorage.setItem(CACHE_PREFIX + author.toLowerCase(), JSON.stringify({ at: Date.now(), series }))
+  } catch {
+    // Storage full: the lookup simply runs again next time
+  }
+}
+
+/**
+ * Looks up the series for each author on the shelf (kept for a week in the
+ * browser) and works out every book's place in its series.
+ */
+export function useSeries(
+  enabled: boolean,
+  authors: string[],
+  books: { title: string; author: string; publishedDate?: string }[],
+  fixes: Map<string, SeriesFix>,
+): Map<string, BookSeries> {
+  const [byAuthor, setByAuthor] = useState<Map<string, SeriesList[]>>(new Map())
+  const authorKey = [...new Set(authors)].sort().join("|")
+
+  useEffect(() => {
+    if (!enabled || !authorKey) return
+    let cancelled = false
+    const names = authorKey.split("|")
+    const fromCache = new Map<string, SeriesList[]>()
+    const missing: string[] = []
+    for (const name of names) {
+      const cached = readCache(name)
+      if (cached) fromCache.set(name, cached)
+      else missing.push(name)
+    }
+    setByAuthor(new Map(fromCache))
+
+    // A few at a time, so a long author list doesn't flood the server
+    const queue = [...missing]
+    const worker = async () => {
+      while (!cancelled && queue.length > 0) {
+        const name = queue.shift()!
+        try {
+          const resp = await fetch(`/api/series?author=${encodeURIComponent(name)}`)
+          if (!resp.ok) continue
+          const data = await resp.json()
+          const series: SeriesList[] = Array.isArray(data?.series) ? data.series : []
+          writeCache(name, series)
+          if (!cancelled) setByAuthor((prev) => new Map(prev).set(name, series))
+        } catch {
+          // Offline or slow: try again on the next visit
+        }
+      }
+    }
+    void Promise.all([worker(), worker(), worker()])
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, authorKey])
+
+  return useMemo(
+    () => (enabled ? buildSeriesIndex(books, byAuthor, fixes) : new Map<string, BookSeries>()),
+    [enabled, books, byAuthor, fixes],
+  )
+}

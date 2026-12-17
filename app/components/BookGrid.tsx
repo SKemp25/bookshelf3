@@ -34,6 +34,8 @@ import { updateBookStatus } from "@/lib/database"
 import { useToast } from "@/hooks/use-toast"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { isFeatureOn } from "@/lib/features"
+import { nextInSeries, positionLabel, type BookSeries, type SeriesFix } from "@/lib/series"
+import SeriesDialog, { type SeriesTarget } from "./SeriesDialog"
 
 interface BookGridProps {
   books: Book[]
@@ -66,6 +68,9 @@ interface BookGridProps {
   canEditDetails?: boolean // Whether the "When did you finish it?" box is available
   onEditNote?: (bookId: string, title: string, author: string) => void
   ownedOn?: Map<string, string> // Books brought in from Audible or Kindle: bookId → "Audible"
+  seriesIndex?: Map<string, BookSeries> // Each book's place in its series (empty when the tool is off)
+  onFixSeries?: (bookId: string, fix: SeriesFix | null) => void
+  onShowBook?: (title: string) => void // Jump to a book on the shelf
 }
 
 export default function BookGrid({
@@ -99,7 +104,11 @@ export default function BookGrid({
   canEditDetails = false,
   onEditNote,
   ownedOn = new Map(),
+  seriesIndex = new Map(),
+  onFixSeries,
+  onShowBook,
 }: BookGridProps) {
+  const [seriesTarget, setSeriesTarget] = useState<SeriesTarget | null>(null)
   const showCovers = memoryAids.includes("Show book covers")
   const newLook = isFeatureOn("newLook")
   const compactCards = isFeatureOn("compactCards")
@@ -617,6 +626,10 @@ export default function BookGrid({
       ) : (
         <span className={`nl-pill ${extraClass}`}>{content}</span>
       )
+    const series = seriesIndex.get(bookId) ?? null
+    const seriesPosition = series ? positionLabel(series) : ""
+    // On a book you've read: the next one in its series you haven't read yet
+    const nextBook = series && status === "read" ? nextInSeries(series, (id) => readBooks.has(id)) : null
     const facts = [
       book.publishedDate && !isUpcoming ? formatPublishedDate(book.publishedDate) : null,
       book.pageCount && book.pageCount > 0 ? `${book.pageCount} pages` : null,
@@ -670,6 +683,22 @@ export default function BookGrid({
             <h3 className="nl-serif text-xl leading-snug md:text-[1.375rem]">{book.title}</h3>
             <p className="nl-author nl-soft">{bookAuthor}</p>
             {facts.length > 0 && <p className="text-sm nl-soft">{facts.join(" · ")}</p>}
+            {series && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setSeriesTarget({ bookId, title: book.title, author: bookAuthor, series })
+                }}
+                className="nl-pill-tap self-start text-left"
+                aria-label={`${series.name}${seriesPosition ? `, ${seriesPosition}` : ""}. See the whole series.`}
+              >
+                <span className="nl-pill nl-series-pill">
+                  {series.name}
+                  {seriesPosition && <span className="font-normal nl-soft">· {seriesPosition}</span>}
+                </span>
+              </button>
+            )}
             <div className="flex flex-wrap gap-2 pt-1">
               {isUpcoming && book.publishedDate && (
                 <span className="nl-pill nl-chip-new">
@@ -736,6 +765,45 @@ export default function BookGrid({
         ) : null}
 
         <div className="mt-auto space-y-3">
+          {series && nextBook && (
+            <div className="nl-next flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (nextBook.bookId) onShowBook?.(nextBook.title)
+                  else setSeriesTarget({ bookId, title: book.title, author: bookAuthor, series })
+                }}
+                className="min-h-[2.75rem] min-w-0 text-left"
+              >
+                <span className="block text-sm nl-soft">Next in {series.name}</span>
+                <span className="block text-lg font-bold leading-snug">
+                  {nextBook.title}
+                  {nextBook.position != null && ` · Book ${nextBook.position}`}
+                </span>
+                {nextBook.upcoming && nextBook.date && <span className="block text-sm nl-soft">Coming {formatUpcomingDate(nextBook.date)}</span>}
+              </button>
+              {nextBook.bookId &&
+                (wantToReadBooks.has(nextBook.bookId) ? (
+                  <span className="nl-pill flex-shrink-0">
+                    <BookmarkPlus className="h-4 w-4" aria-hidden="true" />
+                    On your list
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleMarkAsWant(nextBook.bookId!, nextBook.title, bookAuthor)
+                    }}
+                    className="nl-choice max-w-[11rem] flex-shrink-0"
+                    style={{ background: "var(--nl-accent)", color: "var(--nl-on-accent)", borderColor: "var(--nl-accent)" }}
+                  >
+                    Want to read
+                  </button>
+                ))}
+            </div>
+          )}
           {status === "read" ? (
             <div className="space-y-2">
               <div role="group" aria-label={`How was ${book.title}?`} className="flex gap-2" data-guide="choices">
@@ -1822,7 +1890,14 @@ export default function BookGrid({
         })}
       </div>
 
-
+      <SeriesDialog
+        target={seriesTarget}
+        isRead={(id) => readBooks.has(id)}
+        isWanted={(id) => wantToReadBooks.has(id)}
+        onShowBook={(title) => onShowBook?.(title)}
+        onFix={(id, fix) => onFixSeries?.(id, fix)}
+        onClose={() => setSeriesTarget(null)}
+      />
     </>
   )
 }

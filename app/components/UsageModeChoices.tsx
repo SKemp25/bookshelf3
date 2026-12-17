@@ -1,7 +1,7 @@
 "use client"
 
 import { Check } from "lucide-react"
-import { USAGE_MODES, type UsageMode } from "@/lib/usageMode"
+import { USAGE_MODES, visibleItems, type UsageMode } from "@/lib/usageMode"
 
 interface UsageModeChoicesProps {
   selected: UsageMode | null
@@ -37,8 +37,11 @@ export default function UsageModeChoices({ selected, onChoose, layout = "row" }:
             <span className="pr-9 text-lg font-bold leading-snug text-gray-900">{mode.title}</span>
             {mode.includes && <span className="text-sm font-bold text-gray-600">{mode.includes}</span>}
             <ul className="list-disc space-y-1 pl-5 text-base text-gray-800">
-              {mode.items.map((item) => (
-                <li key={item}>{item}</li>
+              {visibleItems(mode.items).map((item) => (
+                <li key={item.text}>
+                  {item.text}
+                  {item.comingSoon && <span className="ml-2 text-sm font-bold text-gray-500">Coming soon</span>}
+                </li>
               ))}
             </ul>
           </button>
