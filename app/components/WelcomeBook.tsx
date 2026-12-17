@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookCheck, BookmarkPlus, BookX, ChevronLeft, ChevronRight, Users } from "lucide-react"
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookCheck, BookmarkPlus, BookX, ChevronLeft, ChevronRight, Share, Users } from "lucide-react"
 import PenguinMark from "./PenguinMark"
 import { bookLayout, placeBook, type Box, type Size } from "@/lib/welcomeBook"
 
@@ -69,6 +69,9 @@ const CSS = `
 .wb-panel{flex:1;background:#F5F5F4;border-radius:12px;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:20px}
 .wb-cap{margin:0;font-size:.9rem;color:#5A5A5A;text-align:center}
 .wb-btn{min-height:52px;border-radius:12px;font:inherit;font-size:1.05rem;font-weight:700;padding:0 20px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none}
+.wb-steps{margin:0;padding:0 0 0 1.3em;list-style:decimal;display:flex;flex-direction:column;gap:6px;font-size:1rem;line-height:1.35;color:#3A3A3A}
+.wb-steps b{color:${INK}}
+.wb-steps li::marker{font-weight:700;color:${KICKER}}
 .wb-mock{min-height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;background:#fff;border:2px solid #D6D6D6}
 @media (prefers-reduced-motion: reduce){.wb-leaf,.wb-move{transition:none!important}}
 `
@@ -98,7 +101,8 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
   // Which step (0-3) the current page talks about, if any
   const stepIndex = twoPages ? (pos >= 1 && pos <= 4 ? pos - 1 : -1) : pos >= 2 && pos <= 5 ? pos - 2 : -1
   const step = stepIndex >= 0 ? STEPS[stepIndex] : null
-  const lastPos = twoPages ? 5 : 6
+  const lastPos = twoPages ? 6 : 7
+  const [isAndroid, setIsAndroid] = useState(false)
 
   // Start at the cover each time the guide opens
   useEffect(() => {
@@ -106,6 +110,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
       setPos(0)
       setMoving(-1)
       setViewport({ width: window.innerWidth, height: window.innerHeight })
+      setIsAndroid(/android/i.test(navigator.userAgent))
       requestAnimationFrame(() => nextRef.current?.focus())
     }
   }, [open])
@@ -115,7 +120,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
   useEffect(() => {
     if (wasTwoPages.current === twoPages) return
     wasTwoPages.current = twoPages
-    setPos((p) => (twoPages ? (p <= 1 ? 0 : Math.min(5, p - 1)) : p === 0 ? 0 : Math.min(6, p + 1)))
+    setPos((p) => (twoPages ? (p <= 1 ? 0 : Math.min(6, p - 1)) : p === 0 ? 0 : Math.min(7, p + 1)))
   }, [twoPages])
 
   // Find and light up the part of the app this page is about
@@ -226,7 +231,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
     return (
       <>
         <p className="wb-kicker">
-          {i + 1} of {STEPS.length}
+          {i + 1} of {STEPS.length + 1}
         </p>
         <h2 className="wb-title">{s.title}</h2>
         <p className="wb-body">{s.body}</p>
@@ -260,7 +265,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
         </p>
       </div>
       <div style={{ flex: 1, display: "flex", alignItems: "flex-end", padding: "0 24px 22px", color: "#fff", fontWeight: 700 }}>
-        Four pages. Under a minute.
+        Five pages. Under a minute.
       </div>
     </div>
   )
@@ -270,7 +275,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
       <p className="wb-kicker">Welcome</p>
       <h2 className="wb-title">This is your bookshelf.</h2>
       <p className="wb-body">It keeps track of the authors you follow and the books you have read or want to read.</p>
-      <p className="wb-body">The next four pages each point to one part of the app.</p>
+      <p className="wb-body">The next five pages show you how it works.</p>
       <p className="wb-body" style={{ marginTop: "auto", fontSize: ".95rem", color: "#5A5A5A" }}>
         You can open this guide again from Settings.
       </p>
@@ -318,6 +323,54 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
     </div>,
   ]
 
+  // Fifth page, after the four pointing steps: how to keep MyBookshelf on the Home Screen like an app
+  const homeScreen = (
+    <>
+      <p className="wb-kicker">
+        {STEPS.length + 1} of {STEPS.length + 1}
+      </p>
+      <h2 className="wb-title">Put it on your Home Screen</h2>
+      <p className="wb-body" style={{ fontSize: ".98rem" }}>
+        While MyBookshelf is in Beta, it is only available online. To add it like an app, follow these instructions:
+      </p>
+      {isAndroid ? (
+        <ol className="wb-steps">
+          <li>Open MyBookshelf in <b>Chrome</b>.</li>
+          <li>Tap the <b>⋮</b> menu at the top right.</li>
+          <li>Tap <b>Add to Home screen</b>, then <b>Add</b>.</li>
+        </ol>
+      ) : (
+        <ol className="wb-steps">
+          <li>
+            Tap <b>Share</b>{" "}
+            <Share className="inline h-5 w-5" style={{ verticalAlign: "-3px", color: INK }} aria-hidden="true" /> (top left).
+          </li>
+          <li>Tap <b>View More</b>.</li>
+          <li>Tap <b>Add to Home Screen</b>.</li>
+          <li>Tap <b>Add</b>.</li>
+        </ol>
+      )}
+    </>
+  )
+
+  const homeScreenArt = (
+    <div className="wb-panel" style={{ alignItems: "center" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        <div className="wb-mock" style={{ width: 56, height: 56, minHeight: 56, borderRadius: 14 }}>
+          <Share className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <ArrowRight className="h-5 w-5" style={{ color: "#8A8A8A" }} aria-hidden="true" />
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+          <div style={{ width: 64, height: 64, borderRadius: 16, background: ACCENT, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 6px rgba(0,0,0,.18)" }}>
+            <PenguinMark size={44} />
+          </div>
+          <span style={{ fontSize: ".8rem", fontWeight: 600 }}>MyBookshelf</span>
+        </div>
+      </div>
+      <p className="wb-cap">Opens like an app, straight from your Home Screen</p>
+    </div>
+  )
+
   const endLeft = (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16 }}>
       <PenguinMark size={110} />
@@ -353,8 +406,9 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
         { front: stepPage(0), back: illustrations[1] },
         { front: stepPage(1), back: illustrations[2] },
         { front: stepPage(2), back: illustrations[3] },
-        { front: stepPage(3), back: endLeft },
-        { front: endRight(pos === 5), back: <div /> },
+        { front: stepPage(3), back: homeScreenArt },
+        { front: homeScreen, back: endLeft },
+        { front: endRight(pos === 6), back: <div /> },
       ]
     : [
         { front: null, frontIsCover: true },
@@ -363,7 +417,8 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
         { front: stepPage(1) },
         { front: stepPage(2) },
         { front: stepPage(3) },
-        { front: endRight(pos === 6) },
+        { front: homeScreen },
+        { front: endRight(pos === 7) },
       ]
 
   const pad = 8
@@ -429,7 +484,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
                 </div>
               )}
               {leaf.back !== undefined && (
-                <div className="wb-face wb-left" aria-hidden={!backShown} style={leaf.back && i === 5 ? { background: ACCENT } : undefined}>
+                <div className="wb-face wb-left" aria-hidden={!backShown} style={leaf.back && i === leaves.length - 1 ? { background: ACCENT } : undefined}>
                   {leaf.back}
                 </div>
               )}
