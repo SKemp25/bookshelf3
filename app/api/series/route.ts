@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { mergeSeries, parseGoogle, parseOpenLibrary, parseWikidata, type SeriesList } from "@/lib/series"
+import { foldSameSeries, mergeSeries, parseGoogle, parseHints, parseOpenLibrary, parseWikidata, type SeriesList } from "@/lib/series"
 
 // The three lookups run side by side; each has its own time limit
 export const maxDuration = 30
@@ -54,24 +54,41 @@ async function googleJson(url: URL): Promise<any | null> {
   return resp.ok ? resp.json() : null
 }
 
-/** Google Books marks some volumes with a series id and number; a second call gives the series names. */
+/**
+ * Google Books: some volumes carry a series id and number (a second call gives the names),
+ * and many more say it in their subtitle or blurb ("Cormoran Strike Book 8",
+ * "the third installment in the Women of Troy series").
+ */
 async function fromGoogle(author: string): Promise<SeriesList[]> {
-  const url = new URL("https://www.googleapis.com/books/v1/volumes")
-  url.searchParams.set("q", `inauthor:"${author}"`)
-  url.searchParams.set("maxResults", "40")
-  url.searchParams.set("printType", "books")
-  const data = await googleJson(url)
-  const items: any[] = (data?.items ?? []).filter((item: any) =>
+  const search = (orderBy: string) => {
+    const url = new URL("https://www.googleapis.com/books/v1/volumes")
+    url.searchParams.set("q", `inauthor:"${author}"`)
+    url.searchParams.set("maxResults", "40")
+    url.searchParams.set("printType", "books")
+    url.searchParams.set("orderBy", orderBy)
+    return googleJson(url).catch(() => null)
+  }
+  const [relevant, newest] = await Promise.all([search("relevance"), search("newest")])
+  const items: any[] = [...(relevant?.items ?? []), ...(newest?.items ?? [])].filter((item: any) =>
     (item?.volumeInfo?.authors ?? []).some((n: string) => n.toLowerCase() === author.toLowerCase()),
   )
+  const hints = parseHints(
+    items.map((i) => ({
+      title: i?.volumeInfo?.title,
+      subtitle: i?.volumeInfo?.subtitle,
+      description: i?.volumeInfo?.description,
+      publishedDate: i?.volumeInfo?.publishedDate,
+    })),
+  )
   const ids = [...new Set(items.map((i) => i?.volumeInfo?.seriesInfo?.volumeSeries?.[0]?.seriesId).filter(Boolean))] as string[]
-  if (ids.length === 0) return []
+  if (ids.length === 0) return hints
   const seriesUrl = new URL("https://www.googleapis.com/books/v1/series/get")
   for (const id of ids.slice(0, 10)) seriesUrl.searchParams.append("series_id", id)
-  const seriesData = await googleJson(seriesUrl)
+  const seriesData = await googleJson(seriesUrl).catch(() => null)
   const names = new Map<string, string>()
   for (const s of seriesData?.series ?? []) if (s?.seriesId && s?.title) names.set(s.seriesId, s.title)
-  return parseGoogle(items, names)
+  // One provider, so it counts as one source however many ways it said so
+  return mergeSeries(parseGoogle(items, names), hints).map((list) => ({ ...list, sources: 1 }))
 }
 
 const settle = (p: Promise<SeriesList[]>) => p.catch(() => [] as SeriesList[])
@@ -86,7 +103,8 @@ export async function GET(request: NextRequest) {
     settle(fromOpenLibrary(author)),
     settle(fromGoogle(author)),
   ])
-  const series = mergeSeries(wikidata, openLibrary, google)
+  // Blurbs sometimes shorten a name ("the Strike series"), so join near-duplicates
+  const series = foldSameSeries(mergeSeries(wikidata, openLibrary, google))
   return NextResponse.json(
     { author, series },
     { headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" } },

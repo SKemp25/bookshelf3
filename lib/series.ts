@@ -132,6 +132,79 @@ export function parseGoogle(items: any[], seriesNames: Map<string, string>): Ser
   return mergeSeries(lists)
 }
 
+const ORDINAL_WORDS: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+  eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15,
+}
+const ORDINAL = `(?:${Object.keys(ORDINAL_WORDS).map((w) => `[${w[0]}${w[0].toUpperCase()}]${w.slice(1)}`).join("|")}|\\d{1,2}(?:st|nd|rd|th))`
+const KIND = "(?:installment|instalment|book|novel|volume|entry|title|outing|adventure|mystery)"
+const GROUP = "(?:series|trilogy|quartet|quintet|saga|sequence|novels|mysteries|books|cycle)"
+// "the third installment in the Women of Troy series", "the 7th book in the bestselling Cormoran Strike series"
+const DESCRIPTION_HINT = new RegExp(
+  `\\b(${ORDINAL})\\s+${KIND}\\s+(?:in|of|to|from)\\s+(?:the\\s+|her\\s+|his\\s+)?(?:(?:bestselling|acclaimed|award-winning|beloved|much-loved|internationally|celebrated|critically|hit|Booker|Prize-winning|#1)\\s+)*` +
+    `([A-Z][\\w'’.-]*(?:\\s+(?:of|the|and|in|[A-Z][\\w'’.-]*)){0,5}?)\\s+${GROUP}\\b`,
+)
+// "(Women of Troy, #3)", "(Cormoran Strike Book 8)", "(A Three Pines Mystery, 2)"
+const BRACKET_HINT = /\(\s*(?:an?\s+)?([^()#,\d]+?)\s*(?:,\s*|\s+)(?:#|book\s*|no\.?\s*|vol(?:ume)?\.?\s*)?(\d{1,2})\s*\)/i
+// Subtitle "Cormoran Strike Book 8"
+const SUBTITLE_HINT = /^(?:an?\s+)?(.+?)\s+(?:book|novel|mystery|thriller|#)\s*(\d{1,2})$/i
+
+function ordinalValue(word: string): number | null {
+  const w = word.toLowerCase()
+  if (w in ORDINAL_WORDS) return ORDINAL_WORDS[w]
+  const n = parseInt(w, 10)
+  return Number.isFinite(n) ? n : null
+}
+
+/**
+ * Finds a series name and number in a book's own title, subtitle or blurb, for series
+ * that the databases don't list (Pat Barker's Women of Troy, for example).
+ */
+export function seriesHint(book: { title?: string; subtitle?: string; description?: string }): { name: string; position: number | null } | null {
+  const title = book.title ?? ""
+  const subtitle = (book.subtitle ?? "").trim()
+  const bracket = `${title} ${subtitle}`.match(BRACKET_HINT)
+  if (bracket && !/^(a|the)?\s*novel$/i.test(bracket[1].trim())) return { name: bracket[1].trim(), position: toPosition(bracket[2]) }
+  const sub = subtitle.match(SUBTITLE_HINT)
+  if (sub) return { name: sub[1].trim(), position: toPosition(sub[2]) }
+  const desc = (book.description ?? "").slice(0, 600).match(DESCRIPTION_HINT)
+  if (desc) return { name: desc[2].trim(), position: ordinalValue(desc[1]) }
+  return null
+}
+
+/** Series hints from an author's Google Books results, as series lists. */
+export function parseHints(items: { title?: string; subtitle?: string; description?: string; publishedDate?: string }[]): SeriesList[] {
+  const lists: SeriesList[] = []
+  for (const item of items) {
+    const hint = item.title ? seriesHint(item) : null
+    if (hint) lists.push({ name: hint.name, books: [{ title: String(item.title), position: hint.position, date: String(item.publishedDate ?? "") }] })
+  }
+  return mergeSeries(lists)
+}
+
+/**
+ * The same series under two names ("Strike" from a blurb, "Cormoran Strike" from a database):
+ * when one name ends or starts the other and they share a book, keep the longer list's name.
+ */
+export function foldSameSeries(lists: SeriesList[]): SeriesList[] {
+  const result: SeriesList[] = []
+  for (const list of [...lists].sort((a, b) => b.books.length - a.books.length)) {
+    const key = seriesKey(list.name)
+    const titles = new Set(list.books.map((b) => titleKey(b.title)))
+    const host = result.find((other) => {
+      const ok = seriesKey(other.name)
+      const nameOverlap = ok.endsWith(key) || key.endsWith(ok) || ok.startsWith(key) || key.startsWith(ok)
+      return nameOverlap && other.books.some((b) => titles.has(titleKey(b.title)))
+    })
+    if (host) {
+      const merged = mergeSeries([host], [{ ...list, name: host.name }])[0]
+      host.books = merged.books
+      host.sources = Math.max(host.sources ?? 1, list.sources ?? 1)
+    } else result.push({ ...list, books: list.books.map((b) => ({ ...b })) })
+  }
+  return result
+}
+
 /** Joins what several sources say: same series by loose name, same book by loose title. */
 export function mergeSeries(...sources: SeriesList[][]): SeriesList[] {
   const byName = new Map<string, SeriesList>()

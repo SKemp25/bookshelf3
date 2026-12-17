@@ -1,9 +1,9 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { buildSeriesIndex, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
+import { buildSeriesIndex, foldSameSeries, mergeSeries, parseHints, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
 
-const CACHE_PREFIX = "bookshelf_series_v2_"
+const CACHE_PREFIX = "bookshelf_series_v3_"
 const CACHE_DAYS = 7
 
 type Cached = { at: number; series: SeriesList[] }
@@ -35,7 +35,7 @@ function writeCache(author: string, series: SeriesList[]) {
 export function useSeries(
   enabled: boolean,
   authors: string[],
-  books: { title: string; author: string; publishedDate?: string }[],
+  books: { title: string; author: string; publishedDate?: string; subtitle?: string; description?: string }[],
   fixes: Map<string, SeriesFix>,
 ): Map<string, BookSeries> {
   const [byAuthor, setByAuthor] = useState<Map<string, SeriesList[]>>(new Map())
@@ -77,8 +77,16 @@ export function useSeries(
     }
   }, [enabled, authorKey])
 
-  return useMemo(
-    () => (enabled ? buildSeriesIndex(books, byAuthor, fixes) : new Map<string, BookSeries>()),
-    [enabled, books, byAuthor, fixes],
-  )
+  return useMemo(() => {
+    if (!enabled) return new Map<string, BookSeries>()
+    // The shelf's own subtitles and blurbs can name a series the databases miss
+    const withShelfHints = new Map(byAuthor)
+    const byAuthorBooks = new Map<string, typeof books>()
+    for (const b of books) byAuthorBooks.set(b.author, [...(byAuthorBooks.get(b.author) ?? []), b])
+    for (const [author, list] of byAuthorBooks) {
+      const hints = parseHints(list).map((l) => ({ ...l, sources: 0 }))
+      if (hints.length > 0) withShelfHints.set(author, foldSameSeries(mergeSeries(byAuthor.get(author) ?? [], hints)))
+    }
+    return buildSeriesIndex(books, withShelfHints, fixes)
+  }, [enabled, books, byAuthor, fixes])
 }
