@@ -746,7 +746,9 @@ export default function BookGrid({
                     aria-pressed={rating === id}
                     onClick={(e) => {
                       e.stopPropagation()
-                      onSetBookRating?.(bookId, rating === id ? null : id)
+                      // Tapping the chosen rating again keeps it (easy to do by mistake);
+                      // ratings are cleared in the box behind the Read chip
+                      if (rating !== id) onSetBookRating?.(bookId, id)
                     }}
                     className={`nl-choice nl-choice-stack nl-rating ${id === "loved" ? "nl-rating-loved" : ""}`}
                   >
