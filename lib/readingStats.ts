@@ -75,7 +75,7 @@ function fromId(id: string): { title: string; author: string } {
 function dateKey(d: ReadDate | null): number {
   if (!d) return -1
   if ("before" in d) return (d.before - 1) * 12
-  return d.year * 12 + d.month
+  return d.year * 12 + (d.month ?? 0)
 }
 
 /** Parses Google Books dates ("2027", "2027-03", "2027-03-04"). */

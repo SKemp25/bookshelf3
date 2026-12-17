@@ -68,7 +68,7 @@ export default function BookDetailsDialog({ target, existing, showNote, onSave, 
 
   const save = () => {
     if (!target) return
-    // An unfinished month pick keeps whatever date was there before.
+    // A pick with no year yet keeps whatever date was there before.
     const date = choice ? readDateFrom(choice, now, month, year) ?? existing.date : null
     onSave(target.bookId, { date, rating, note: note.trim() })
     onClose()
@@ -83,7 +83,7 @@ export default function BookDetailsDialog({ target, existing, showNote, onSave, 
           <DialogTitle className="text-xl leading-tight">
             When did you finish <i>{target?.title}</i>?
           </DialogTitle>
-          <DialogDescription className="text-base text-gray-700">A month is enough. You can change it later.</DialogDescription>
+          <DialogDescription className="text-base text-gray-700">A year is enough. You can change it later.</DialogDescription>
         </DialogHeader>
 
         <div role="radiogroup" aria-label="When did you finish it?" className="grid grid-cols-2 gap-2">
@@ -104,7 +104,7 @@ export default function BookDetailsDialog({ target, existing, showNote, onSave, 
 
         {choice === "earlierThisYear" && (
           <select aria-label="Month" value={month ?? ""} onChange={(e) => setMonth(Number(e.target.value) || undefined)} className={selectClass}>
-            <option value="">Month</option>
+            <option value="">Month (optional)</option>
             {monthsThisYear.map((m, i) => (
               <option key={m} value={i + 1}>{m}</option>
             ))}
@@ -113,7 +113,7 @@ export default function BookDetailsDialog({ target, existing, showNote, onSave, 
         {choice === "pickMonth" && (
           <div className="flex gap-2">
             <select aria-label="Month" value={month ?? ""} onChange={(e) => setMonth(Number(e.target.value) || undefined)} className={`${selectClass} flex-1`}>
-              <option value="">Month</option>
+              <option value="">Month (optional)</option>
               {MONTHS.map((m, i) => (
                 <option key={m} value={i + 1}>{m}</option>
               ))}
