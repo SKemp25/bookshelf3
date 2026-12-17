@@ -15,9 +15,16 @@ describe("read dates", () => {
     assert.deepEqual(readDateFrom("aWhileAgo", now), { before: 2026 })
   })
 
-  it("waits for a month (and year) before saving a picked date", () => {
-    assert.equal(readDateFrom("earlierThisYear", now), null)
+  it("waits for a year before saving a picked date", () => {
     assert.equal(readDateFrom("pickMonth", now, 7), null)
+  })
+
+  it("saves a year alone when no month is picked", () => {
+    assert.deepEqual(readDateFrom("pickMonth", now, undefined, 2019), { year: 2019 })
+    assert.deepEqual(readDateFrom("earlierThisYear", now), { year: 2026 })
+    assert.equal(formatReadDate({ year: 2019 }), "2019")
+    assert.equal(choiceFor({ year: 2019 }, now), "pickMonth")
+    assert.deepEqual(normalizeReadDate({ year: 2019 }), { year: 2019 })
   })
 
   it("reads plainly", () => {
