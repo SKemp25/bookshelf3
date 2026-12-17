@@ -65,7 +65,7 @@ export function seriesKey(name: string): string {
   return name
     .toLowerCase()
     .replace(/^(the|a)\s+/, "")
-    .replace(/\b(series|novels?|books?|trilogy|quartet|saga|sequence|mysteries|mystery)\b/g, "")
+    .replace(/\b(series|novels?|books?|trilogy|quartet|saga|sequence|mysteries|mystery|thrillers?)\b/g, "")
     .replace(/[^a-z0-9]+/g, "")
 }
 
@@ -148,6 +148,10 @@ const DESCRIPTION_HINT = new RegExp(
 const BRACKET_HINT = /\(\s*(?:an?\s+)?([^()#,\d]+?)\s*(?:,\s*|\s+)(?:#|book\s*|no\.?\s*|vol(?:ume)?\.?\s*)?(\d{1,2})\s*\)/i
 // Subtitle "Cormoran Strike Book 8"
 const SUBTITLE_HINT = /^(?:an?\s+)?(.+?)\s+(?:book|novel|mystery|thriller|#)\s*(\d{1,2})$/i
+// Subtitle "A Slough House Novel", "A Cormoran Strike Novel" (series, no number)
+const SUBTITLE_NAME_HINT = /^an?\s+(.+?)\s+(?:novel|mystery|thriller)$/i
+// Blurb "the new novel in the Slough House series" (series, no number)
+const DESCRIPTION_NAME_HINT = /\b(?:new|latest|next|newest)\s+(?:novel|book|installment|instalment|thriller|mystery)\s+in\s+(?:the\s+)?(?:(?:bestselling|acclaimed|award-winning|beloved|much-loved|hit)\s+)*([A-Z][\w'’.-]*(?:\s+(?:of|the|and|[A-Z][\w'’.-]*)){0,4}?)\s+(?:series|novels|mysteries|books|saga)\b/
 
 function ordinalValue(word: string): number | null {
   const w = word.toLowerCase()
@@ -167,19 +171,99 @@ export function seriesHint(book: { title?: string; subtitle?: string; descriptio
   if (bracket && !/^(a|the)?\s*novel$/i.test(bracket[1].trim())) return { name: bracket[1].trim(), position: toPosition(bracket[2]) }
   const sub = subtitle.match(SUBTITLE_HINT)
   if (sub) return { name: sub[1].trim(), position: toPosition(sub[2]) }
-  const desc = (book.description ?? "").slice(0, 600).match(DESCRIPTION_HINT)
+  // Blurbs often advertise another book ("Pre-order Clown Town, the ninth novel in the series"):
+  // leave out sentences like that, and the author's name before the series name
+  const blurb = (book.description ?? "")
+    .slice(0, 800)
+    .split(/(?<=[.!?*])\s+|\n+/)
+    .filter((sentence) => !/pre-?order|coming soon|also available|don'?t miss|look out for|out now|available now/i.test(sentence))
+    .join(" ")
+    .replace(/\b[A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)*['’]s\s+(?=[A-Z])/g, "")
+  const desc = blurb.match(DESCRIPTION_HINT)
   if (desc) return { name: desc[2].trim(), position: ordinalValue(desc[1]) }
+  const named = subtitle.match(SUBTITLE_NAME_HINT)
+  if (named && !/^(new|great|major|gripping|thrilling|literary|historical|debut|stunning|novel)\b/i.test(named[1])) return { name: named[1].trim(), position: null }
+  const descNamed = blurb.match(DESCRIPTION_NAME_HINT)
+  if (descNamed) return { name: descNamed[1].trim(), position: null }
   return null
 }
 
 /** Series hints from an author's Google Books results, as series lists. */
 export function parseHints(items: { title?: string; subtitle?: string; description?: string; publishedDate?: string }[]): SeriesList[] {
-  const lists: SeriesList[] = []
+  // A title or subtitle ("Slough House Thriller 9") is surer than a blurb, so it goes first and its number wins
+  const fromTitles: SeriesList[] = []
+  const fromBlurbs: SeriesList[] = []
   for (const item of items) {
-    const hint = item.title ? seriesHint(item) : null
-    if (hint) lists.push({ name: hint.name, books: [{ title: String(item.title), position: hint.position, date: String(item.publishedDate ?? "") }] })
+    if (!item.title) continue
+    const titleOnly = seriesHint({ title: item.title, subtitle: item.subtitle })
+    const hint = titleOnly ?? seriesHint(item)
+    if (hint) (titleOnly ? fromTitles : fromBlurbs).push({ name: hint.name, books: [{ title: String(item.title), position: hint.position, date: String(item.publishedDate ?? "") }] })
   }
-  return mergeSeries(lists)
+  return mergeSeries([...fromTitles, ...fromBlurbs])
+}
+
+const COMPANION = /\b(?:companion|sequel|follow-up|follow-on)\s+(?:novel\s+|volume\s+|book\s+)?to\b/i
+
+/**
+ * Two-book pairs that no database calls a series ("A God in Ruins", the companion to
+ * "Life After Life"): a blurb that says "companion to" or "sequel to" one of the same
+ * author's other titles. The pair is named after the earlier book.
+ */
+export function parseCompanions(items: { title?: string; description?: string; publishedDate?: string }[]): SeriesList[] {
+  const titles = new Map<string, { title: string; date: string }>()
+  for (const item of items) {
+    if (!item.title || item.title.trim().length < 4) continue
+    const key = titleKey(item.title)
+    const date = String(item.publishedDate ?? "")
+    const known = titles.get(key)
+    if (!known || (date && (!known.date || yearOf(date) < yearOf(known.date)))) titles.set(key, { title: item.title.trim(), date })
+  }
+  const pairs: SeriesList[] = []
+  for (const item of items) {
+    if (!item.title || !item.description) continue
+    const match = item.description.match(COMPANION)
+    if (!match || match.index == null) continue
+    const after = item.description.slice(match.index + match[0].length, match.index + match[0].length + 120).toLowerCase()
+    const own = titleKey(item.title)
+    let best: { title: string; date: string; at: number } | null = null
+    for (const [key, other] of titles) {
+      if (key === own) continue
+      const at = after.indexOf(other.title.toLowerCase())
+      if (at >= 0 && (!best || at < best.at)) best = { ...other, at }
+    }
+    if (!best) continue
+    const mine = titles.get(own) ?? { title: item.title.trim(), date: String(item.publishedDate ?? "") }
+    const [first, second] = dateValue(best.date) <= dateValue(mine.date) ? [best, mine] : [mine, best]
+    pairs.push({
+      name: first.title,
+      books: [
+        { title: first.title, position: 1, date: first.date },
+        { title: second.title, position: 2, date: second.date },
+      ],
+    })
+  }
+  return mergeSeries(pairs)
+}
+
+/** Adds companion pairs, unless one of their books already sits in a real series. */
+export function addCompanions(lists: SeriesList[], companions: SeriesList[]): SeriesList[] {
+  const taken = new Set(lists.flatMap((l) => l.books.map((b) => titleKey(b.title))))
+  const extra = companions.filter((c) => !c.books.some((b) => taken.has(titleKey(b.title))))
+  return extra.length ? mergeSeries(lists, extra) : lists
+}
+
+/** Drops a list whose books all sit in an earlier list (a guessed pair inside a known trilogy). */
+export function dropSubsetSeries(lists: SeriesList[]): SeriesList[] {
+  const kept: SeriesList[] = []
+  for (const list of lists) {
+    const keys = list.books.map((b) => titleKey(b.title))
+    const inside = kept.some((other) => {
+      const otherKeys = new Set(other.books.map((b) => titleKey(b.title)))
+      return keys.every((k) => otherKeys.has(k))
+    })
+    if (!inside) kept.push(list)
+  }
+  return kept
 }
 
 /**

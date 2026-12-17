@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { buildSeriesIndex, foldSameSeries, mergeSeries, parseHints, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
+import { addCompanions, buildSeriesIndex, dropSubsetSeries, foldSameSeries, mergeSeries, parseCompanions, parseHints, type BookSeries, type SeriesFix, type SeriesList } from "@/lib/series"
+import { knownSeriesFor } from "@/lib/knownSeries"
 
-const CACHE_PREFIX = "bookshelf_series_v3_"
+const CACHE_PREFIX = "bookshelf_series_v5_"
 const CACHE_DAYS = 7
 
 type Cached = { at: number; series: SeriesList[] }
@@ -60,7 +61,7 @@ export function useSeries(
       while (!cancelled && queue.length > 0) {
         const name = queue.shift()!
         try {
-          const resp = await fetch(`/api/series?author=${encodeURIComponent(name)}`)
+          const resp = await fetch(`/api/series?author=${encodeURIComponent(name)}&v=5`)
           if (!resp.ok) continue
           const data = await resp.json()
           const series: SeriesList[] = Array.isArray(data?.series) ? data.series : []
@@ -85,7 +86,13 @@ export function useSeries(
     for (const b of books) byAuthorBooks.set(b.author, [...(byAuthorBooks.get(b.author) ?? []), b])
     for (const [author, list] of byAuthorBooks) {
       const hints = parseHints(list).map((l) => ({ ...l, sources: 0 }))
-      if (hints.length > 0) withShelfHints.set(author, foldSameSeries(mergeSeries(byAuthor.get(author) ?? [], hints)))
+      const pairs = parseCompanions(list).map((l) => ({ ...l, sources: 0 }))
+      // Built-in lists go first, so their names and numbers win
+      const known = knownSeriesFor(author)
+      if (hints.length > 0 || pairs.length > 0 || known.length > 0) {
+        const merged = foldSameSeries(mergeSeries(known, byAuthor.get(author) ?? [], hints))
+        withShelfHints.set(author, dropSubsetSeries(addCompanions(merged, pairs)))
+      }
     }
     return buildSeriesIndex(books, withShelfHints, fixes)
   }, [enabled, books, byAuthor, fixes])

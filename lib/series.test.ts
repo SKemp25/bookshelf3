@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
+import { describe, it, test } from "node:test"
 import {
+  dropSubsetSeries,
+  addCompanions,
+  parseCompanions,
   buildSeriesIndex,
   foldSameSeries,
   mergeSeries,
@@ -14,6 +17,7 @@ import {
   titleKey,
   type SeriesList,
 } from "./series.ts"
+import { knownSeriesFor } from "./knownSeries.ts"
 
 const today = new Date("2026-12-17")
 const herron = (title: string, publishedDate: string) => ({ title, author: "Mick Herron", publishedDate })
@@ -131,6 +135,19 @@ describe("series", () => {
     )
     assert.equal(seriesHint({ title: "North Woods", subtitle: "A Novel", description: "A story about memory, told with quiet precision." }), null)
     assert.equal(seriesHint({ title: "Ghost Road", subtitle: "Booker Prize Winner (A Novel)" }), null)
+    assert.deepEqual(seriesHint({ title: "Clown Town", subtitle: "A Slough House Novel" }), { name: "Slough House", position: null })
+    assert.deepEqual(seriesHint({ title: "Clown Town", description: "Lamb is back in the new novel in the Slough House series, now on Apple TV" }), { name: "Slough House", position: null })
+    assert.equal(seriesHint({ title: "Wolf Hall", subtitle: "A Novel" }), null)
+    assert.deepEqual(
+      seriesHint({ title: "Clown Town", subtitle: "The bestselling thrillers that inspired the hit Apple TV+ show Slow Horses (Slough House Thriller 9)" }),
+      { name: "Slough House Thriller", position: 9 },
+    )
+    assert.equal(
+      seriesHint({ title: "Bad Actors", description: "*Pre-order Clown Town, the ninth novel in Mick Herron's Slough House series, now*\n\nTHE INSTANT #1 SUNDAY TIMES BESTSELLER" }),
+      null,
+    )
+    assert.deepEqual(seriesHint({ title: "X", description: "The fourth book in Mick Herron's Slough House series." }), { name: "Slough House", position: 4 })
+    assert.equal(seriesHint({ title: "X", subtitle: "A Gripping Thriller" }), null)
   })
 
   it("joins a blurb's short series name with the database's full one", () => {
@@ -139,5 +156,50 @@ describe("series", () => {
     )
     assert.equal(lists.length, 1)
     assert.equal(lists[0].name, "Slough House")
+    const withClown = mergeSeries(parseWikidata(wikidata), parseHints([{ title: "Clown Town", subtitle: "(Slough House Thriller 9)", publishedDate: "2025" }]))
+    assert.equal(withClown.length, 1)
+    assert.equal(withClown[0].books.find((b) => b.title === "Clown Town")?.position, 9)
   })
+})
+
+test("companion pairs: A God in Ruins follows Life After Life", () => {
+  const items = [
+    { title: "A God in Ruins", publishedDate: "2015-05-05", description: "The stunning companion to Kate Atkinson's #1 bestseller Life After Life, \"one of the best novels\"." },
+    { title: "Life After Life", publishedDate: "2013-04-02", description: "What if you had the chance to live your life again?" },
+    { title: "Our Noble Selves", publishedDate: "2026-09-15", description: "The #1 bestselling author of Life After Life returns." },
+  ]
+  const pairs = parseCompanions(items)
+  assert.equal(pairs.length, 1)
+  assert.equal(pairs[0].name, "Life After Life")
+  assert.deepEqual(pairs[0].books.map((b) => [b.title, b.position]), [["Life After Life", 1], ["A God in Ruins", 2]])
+})
+
+test("companion pairs give way to a real series", () => {
+  const real = [{ name: "Jackson Brodie", books: [{ title: "Case Histories", position: 1, date: "2004" }, { title: "One Good Turn", position: 2, date: "2006" }] }]
+  const pair = parseCompanions([
+    { title: "One Good Turn", publishedDate: "2006", description: "The sequel to Case Histories." },
+    { title: "Case Histories", publishedDate: "2004", description: "" },
+  ])
+  assert.equal(pair.length, 1)
+  const out = addCompanions(real, pair)
+  assert.deepEqual(out.map((l) => l.name), ["Jackson Brodie"])
+})
+
+test("built-in series fill what the databases miss (Pat Barker, Kate Atkinson)", () => {
+  const today = new Date("2026-12-17")
+  const pb = (title: string, publishedDate: string) => ({ title, author: "Pat Barker", publishedDate })
+  const shelf = [pb("Voyage Home", "2023"), pb("The silence of the girls", "2018"), pb("Noonday", "2015"), pb("Toby's room", "2012")]
+  const wikidataRegen = [{ name: "Regeneration Trilogy", books: [{ title: "Regeneration", position: null, date: "1991" }], sources: 1 }]
+  const lists = foldSameSeries(mergeSeries(knownSeriesFor("Pat Barker"), wikidataRegen))
+  const index = buildSeriesIndex(shelf, new Map([["Pat Barker", lists]]), new Map(), today)
+  assert.equal(index.get("Voyage Home-Pat Barker")!.name, "Women of Troy")
+  assert.equal(positionLabel(index.get("Voyage Home-Pat Barker")!), "Book 3 of 3")
+  assert.equal(positionLabel(index.get("The silence of the girls-Pat Barker")!), "Book 1 of 3")
+  assert.equal(index.get("Toby's room-Pat Barker")!.name, "Life Class")
+  assert.equal(positionLabel(index.get("Noonday-Pat Barker")!), "Book 3 of 3")
+  assert.equal(lists.filter((l) => l.name.startsWith("Regeneration")).length, 1)
+
+  const guessedPair = [{ name: "Life After Life", books: [{ title: "Life After Life", position: 1, date: "2013" }, { title: "A God in Ruins", position: 2, date: "2015" }], sources: 1 }]
+  const ka = dropSubsetSeries(foldSameSeries(mergeSeries(knownSeriesFor("Kate Atkinson"), guessedPair)))
+  assert.deepEqual(ka.map((l) => l.name), ["Todd Family"])
 })

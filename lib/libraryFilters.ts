@@ -265,6 +265,8 @@ export function isCollectedEdition(book: LibraryBookLike): boolean {
   // Multi-book collections and bundles (title only: single books often mention a bundle in the description)
   if (/\b(collection set|books collection|book set|multi-book|bundle)\b/i.test(identity)) return true
   if (/\d+\s*books?\s*collection|\d+-book\s*collection/i.test(identity)) return true
+  // "The Slough House Thrillers Books 1-3", "Books One to Three"
+  if (/\b(books|novels|volumes)\s+(\d+|one|two|three|four)\s*(-|–|—|to|&|and)\s*(\d+|two|three|four|five|six)\b/i.test(identity)) return true
   return false
 }
 
