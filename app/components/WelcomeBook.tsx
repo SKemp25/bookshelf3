@@ -231,7 +231,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
     return (
       <>
         <p className="wb-kicker">
-          {i + 1} of {STEPS.length}
+          {i + 1} of {STEPS.length + 1}
         </p>
         <h2 className="wb-title">{s.title}</h2>
         <p className="wb-body">{s.body}</p>
@@ -265,7 +265,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
         </p>
       </div>
       <div style={{ flex: 1, display: "flex", alignItems: "flex-end", padding: "0 24px 22px", color: "#fff", fontWeight: 700 }}>
-        Four pages. Under a minute.
+        Five pages. Under a minute.
       </div>
     </div>
   )
@@ -275,7 +275,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
       <p className="wb-kicker">Welcome</p>
       <h2 className="wb-title">This is your bookshelf.</h2>
       <p className="wb-body">It keeps track of the authors you follow and the books you have read or want to read.</p>
-      <p className="wb-body">The next four pages each point to one part of the app.</p>
+      <p className="wb-body">The next five pages show you how it works.</p>
       <p className="wb-body" style={{ marginTop: "auto", fontSize: ".95rem", color: "#5A5A5A" }}>
         You can open this guide again from Settings.
       </p>
@@ -323,10 +323,12 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
     </div>,
   ]
 
-  // Extra page after the four steps: how to keep MyBookshelf on the Home Screen like an app
+  // Fifth page, after the four pointing steps: how to keep MyBookshelf on the Home Screen like an app
   const homeScreen = (
     <>
-      <p className="wb-kicker">One more thing</p>
+      <p className="wb-kicker">
+        {STEPS.length + 1} of {STEPS.length + 1}
+      </p>
       <h2 className="wb-title">Put it on your Home Screen</h2>
       <p className="wb-body" style={{ fontSize: ".98rem" }}>
         While MyBookshelf is in Beta, it is only available online. To add it like an app, follow these instructions:
@@ -339,7 +341,7 @@ export default function WelcomeBook({ open, onClose }: { open: boolean; onClose:
         </ol>
       ) : (
         <ol className="wb-steps">
-          <li>In Safari, tap <b>Share</b> (the square with an arrow).</li>
+          <li>Tap <b>Share</b> (the square with an arrow).</li>
           <li>Tap <b>View More</b>.</li>
           <li>Tap <b>Add to Home Screen</b>.</li>
           <li>Tap <b>Add</b>.</li>
