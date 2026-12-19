@@ -1996,20 +1996,43 @@ export default function BookshelfClient({ user, userProfile }: BookshelfClientPr
           />
 
           {footerView === "my-reading" ? (
-            <MyReading input={myReadingInput} user={currentUser} />
+            <MyReading
+              input={myReadingInput}
+              user={currentUser}
+              onShowAuthor={(author) => {
+                // From My reading: open the shelf filtered to just this author
+                setSearchQuery("")
+                setSelectedGenres([])
+                setAdvancedFilters(defaultAdvancedFilters)
+                setShowHeartedBooks(false)
+                setSelectedAuthors([author])
+                setFooterView(null)
+                requestAnimationFrame(() => document.querySelector("main")?.scrollTo({ top: 0 }))
+              }}
+            />
           ) : (
           <>
           {/* Reading Progress */}
           {newLook ? (
             <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
               <h1 className="nl-serif text-3xl md:text-4xl leading-tight">
-                {footerView === "favorites" ? "Books you loved" : footerView === "want-to-read" ? "Want to read" : footerView === "finished" ? "Books you've read" : "Your shelf"}
+                {footerView === "favorites" ? "Books you loved" : footerView === "want-to-read" ? "Want to read" : footerView === "finished" ? "Books you've read" : selectedAuthors.length === 1 ? `Books by ${selectedAuthors[0]}` : "Your shelf"}
               </h1>
               <p className="text-base nl-soft">
                 {filteredAndLimitedBooks.length} {filteredAndLimitedBooks.length === 1 ? "book" : "books"}
                 {" · "}
                 {filteredAndLimitedBooks.filter(book => readBooks.has(`${book.title}-${book.author}`)).length} read
               </p>
+              {selectedAuthors.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedAuthors([])}
+                  className="flex min-h-[52px] items-center gap-2 rounded-[14px] border-2 border-[var(--nl-line)] bg-[var(--nl-card)] px-4 text-[18px] font-semibold text-[var(--nl-ink)] hover:bg-[var(--nl-raised)]"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                  Show all authors
+                </button>
+              )}
             </div>
           ) : (
           <div className="mb-4 flex items-center justify-between">
