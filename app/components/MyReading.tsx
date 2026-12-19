@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { BookOpen } from "lucide-react"
+import { BookOpen, ChevronRight } from "lucide-react"
 import { formatReadDate } from "@/lib/readDates"
 import {
   computeStats,
@@ -102,7 +102,16 @@ function GoalEditor({
 }
 
 /** The "My reading" view, shown inside the main page with the shelf's data. */
-export default function MyReading({ input, user }: { input: StatsInput; user: string }) {
+export default function MyReading({
+  input,
+  user,
+  onShowAuthor,
+}: {
+  input: StatsInput
+  user: string
+  /** Tap a book or author to see all of that author's books on the shelf */
+  onShowAuthor?: (author: string) => void
+}) {
   const [goals, setGoals] = useState<Goals>({})
   const [period, setPeriod] = useState<Period>("year")
   const [editingGoal, setEditingGoal] = useState(false)
@@ -303,13 +312,21 @@ export default function MyReading({ input, user }: { input: StatsInput; user: st
           ) : (
             <ul className="m-0 grid list-none grid-cols-2 gap-4 p-0 sm:grid-cols-3 md:grid-cols-5 md:gap-[18px]">
               {stats.lovedBooks.slice(0, 10).map((b) => (
-                <li key={b.id} className="flex flex-col gap-2.5">
-                  <Cover item={b} />
-                  <div>
-                    <div className="text-[18px] font-bold leading-tight">{b.title}</div>
-                    <div className="text-[17px]" style={{ color: "#B53A0C" }}>{b.author}</div>
-                    {b.date && <div className="text-[16px] text-[#5E5A54]">Finished {formatReadDate(b.date)}</div>}
-                  </div>
+                <li key={b.id}>
+                  <button
+                    type="button"
+                    disabled={!onShowAuthor}
+                    onClick={() => onShowAuthor?.(b.author)}
+                    aria-label={`${b.title} by ${b.author}. Show all books by ${b.author}`}
+                    className="flex w-full flex-col gap-2.5 rounded-[10px] bg-transparent p-0 text-left text-[#1C1A17] enabled:hover:opacity-85 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-4 focus-visible:outline-[#C2410C]"
+                  >
+                    <Cover item={b} />
+                    <div>
+                      <div className="text-[18px] font-bold leading-tight">{b.title}</div>
+                      <div className="text-[17px] underline decoration-[#F6A570] underline-offset-4" style={{ color: "#B53A0C" }}>{b.author}</div>
+                      {b.date && <div className="text-[16px] text-[#5E5A54]">Finished {formatReadDate(b.date)}</div>}
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -327,12 +344,21 @@ export default function MyReading({ input, user }: { input: StatsInput; user: st
             ) : (
               <ol className="m-0 flex list-none flex-col p-0">
                 {stats.topAuthors.map((a, i) => (
-                  <li key={a.name} className="flex items-center gap-3.5 border-b border-[#EFEBE4] py-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FDE7D9] text-[18px] font-extrabold text-[#8A2C08]">
-                      {i + 1}
-                    </span>
-                    <span className="flex-1 text-[20px] font-semibold">{a.name}</span>
-                    <span className="text-[18px] text-[#5E5A54]">{a.count} {a.count === 1 ? "book" : "books"}</span>
+                  <li key={a.name} className="border-b border-[#EFEBE4]">
+                    <button
+                      type="button"
+                      disabled={!onShowAuthor}
+                      onClick={() => onShowAuthor?.(a.name)}
+                      aria-label={`${a.name}, ${a.count} ${a.count === 1 ? "book" : "books"} read. Show all books by ${a.name}`}
+                      className="flex min-h-[56px] w-full items-center gap-3.5 bg-transparent py-2 text-left text-[#1C1A17] enabled:hover:bg-[#FAF8F4]"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FDE7D9] text-[18px] font-extrabold text-[#8A2C08]">
+                        {i + 1}
+                      </span>
+                      <span className="flex-1 text-[20px] font-semibold">{a.name}</span>
+                      <span className="text-[18px] text-[#5E5A54]">{a.count} {a.count === 1 ? "book" : "books"}</span>
+                      {onShowAuthor && <ChevronRight className="h-6 w-6 shrink-0 text-[#9A948A]" aria-hidden="true" />}
+                    </button>
                   </li>
                 ))}
               </ol>
@@ -395,14 +421,20 @@ export default function MyReading({ input, user }: { input: StatsInput; user: st
             <p className={`${muted} m-0 mb-3.5 mt-1`}>New books you might want next</p>
             <div className="flex flex-col gap-3">
               {stats.comingUp.map((b) => (
-                <div key={`${b.title}-${b.author}`} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-[14px] border-2 border-[#F2C94C] px-3.5 py-3">
+                <button
+                  type="button"
+                  disabled={!onShowAuthor}
+                  onClick={() => onShowAuthor?.(b.author)}
+                  key={`${b.title}-${b.author}`}
+                  className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-[14px] border-2 border-[#F2C94C] bg-transparent px-3.5 py-3 text-left text-[#1C1A17] enabled:hover:bg-[#FFFBEA]"
+                >
                   <span className="rounded-[10px] bg-[#FCE38A] px-2.5 py-1 text-[16px] font-bold">
                     {b.date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                   </span>
                   <span className="text-[19px]">
                     <strong>{b.title}</strong> · {b.author}
                   </span>
-                </div>
+                </button>
               ))}
               {stats.comingUp.length === 0 && <p className={`${muted} m-0`}>No new books announced yet.</p>}
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-[14px] border-2 border-[#E2DFD8] px-3.5 py-3">
